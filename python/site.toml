@@ -48,7 +48,7 @@ name = "xivsim-macos-intel"
 file = "dist/release/xivsim-macos-x86_64"
 
 # Resource extractor: completes a public pack with the files of the user's own game (docs/tech/extract.md). Built for
-# every system into dist/extractor/ by tools\build-extractor.ps1; the window exists on Windows only.
+# every system into dist/extractor/ by tools\build-extractor.ps1; the window exists on Windows, Linux and macOS.
 [[download]]
 platform = "windows"
 role = "extract"
@@ -71,6 +71,13 @@ name = "xivsim-extract-linux"
 file = "dist/extractor/linux-x86_64/xivsim-extract"
 
 [[download]]
+platform = "linux"
+role = "extract"
+label = "Linux (x64), GUI"
+name = "xivsim-extract-gui-linux"
+file = "dist/extractor/linux-x86_64/xivsim-extract-gui"
+
+[[download]]
 platform = "macos"
 role = "extract"
 label = "macOS (Apple Silicon), CLI"
@@ -80,6 +87,20 @@ file = "dist/extractor/macos-arm64/xivsim-extract"
 [[download]]
 platform = "macos"
 role = "extract"
+label = "macOS (Apple Silicon), GUI"
+name = "xivsim-extract-gui-macos-arm64"
+file = "dist/extractor/macos-arm64/xivsim-extract-gui"
+
+[[download]]
+platform = "macos"
+role = "extract"
 label = "macOS (Intel), CLI"
 name = "xivsim-extract-macos-intel"
 file = "dist/extractor/macos-x86_64/xivsim-extract"
+
+[[download]]
+platform = "macos"
+role = "extract"
+label = "macOS (Intel), GUI"
+name = "xivsim-extract-gui-macos-intel"
+file = "dist/extractor/macos-x86_64/xivsim-extract-gui"
