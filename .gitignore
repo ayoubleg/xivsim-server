@@ -1,0 +1,6 @@
+# Local environment (paths), see .env.example
+/.env
+
+# Python bytecode
+__pycache__/
+*.pyc

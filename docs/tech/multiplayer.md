@@ -1,0 +1,178 @@
+# Multijoueur : serveur relais
+
+Le sim reste hôte-autoritaire (design 04). Le **relais** (`server/`, binaire `xivsim-server`) ne fait que : créer des
+sessions, y faire entrer des pairs, relayer des trames binaires hôte <-> invités sans les lire. Il ne garde aucun secret ni
+aucune donnée ; son seul état est « code -> un hôte + des invités ». Il peut être réécrit tel quel sur un hébergement
+gratuit (Durable Objects). Messages de session : postcard, inchangés (`crates/session/src/msg.rs`).
+
+## Protocole du relais (version 1)
+
+| Route | Rôle |
+|---|---|
+| `POST /sessions` | crée une session, répond `{"code":"K7M2QX4P"}` (8 caractères, alphabet sans 0 O 1 I L) ; sans hôte au bout de 120 s elle disparaît |
+| `GET /sessions/{code}/ws?role=host\|guest&nick=NOM&v=1` | ouvre le WebSocket |
+| `GET /health` | `ok` |
+
+Refus avant l'upgrade (statut HTTP + corps = jeton) : `426 protocol_version` (v absent ou différent), `400 role_invalid`,
+`400 nickname_missing` / `nickname_invalid` (2 à 20 caractères, lettres, chiffres, espace `-` `_` `.`), `404 session_not_found`,
+`409 host_taken`, `409 host_absent` (invité avant l'hôte). Pseudo en double entre pairs : suffixe `NOM (2)`.
+
+Trames, serveur -> pair, texte JSON : `{"t":"welcome","code","role","peer","nick","v"}` (première trame ; `peer` = 0 pour
+l'hôte, 1.. pour les invités ; `nick` après suffixe), `{"t":"joined","peer","nick"}` et `{"t":"left","peer"}` (à l'hôte),
+`{"t":"closed"}` (aux invités, puis fermeture : l'hôte est parti, la session est détruite).
+
+Trames binaires : invité -> serveur = charge utile, remise à l'hôte en `[peer u32 LE][charge]` ; hôte -> serveur =
+`[cible u32 LE][charge]` (cible `0xFFFFFFFF` = tous les invités), remise brute à l'invité. Hôte -> serveur texte
+`{"t":"kick","peer":N}` renvoie un invité. Tout est fiable et ordonné (WebSocket).
+
+Côté `crates/session` : `ws::WsTransport` (feature `ws`, natif uniquement, `tungstenite` non bloquant, sans thread)
+implémente `Transport` : l'hôte voit les invités comme pairs 1.., un invité voit l'hôte comme pair 0. La vérification
+des versions de pack (`Hello.packs`) passe par ce canal comme en mémoire.
+
+## À la main, trois terminaux (depuis la racine du dépôt)
+
+```powershell
+$env:CARGO_TARGET_DIR = 'target-net'
+cargo build -p xivsim-server -p xivsim-cli
+```
+1. Serveur : `target-net\debug\xivsim-server.exe` (écoute `127.0.0.1:8787` ; autre adresse en argument).
+2. Hôte (affiche `SESSION <code>`, attend un invité, joue la mécanique avec des bots) :
+   `target-net\debug\xivsim-cli.exe net-host packs\tea --base packs\common --nickname Hoster --phase p1 --mech protean_1`
+3. Invité (remplacer `<code>`) :
+   `target-net\debug\xivsim-cli.exe net-join <code> --nick Waju --pack packs\tea --base packs\common --seat T1 --move 1,0 --secs 8`
+
+L'invité imprime son siège et sa position chaque seconde (elle change : l'hôte applique la commande). Sans `--seat` il
+regarde seulement. Vérifié ainsi le 03/12 avec le pack de test `crates/cli/tests/fixtures/tea`.
+
+Test automatique : `cargo test -p xivsim-server` (`server/tests/e2e.rs` : serveur en processus sur port libre, hôte et
+invités sur 127.0.0.1, états qui avancent, déplacement appliqué, pseudo refusé / dédoublé, version refusée, hôte parti =
+session fermée). Les sous-commandes `net-host` / `net-join` sont dans `crates/cli/src/netcmd.rs` (`host` existait déjà,
+version mémoire).
+
+## Deux fenêtres du sim (hôte + invité), depuis la racine du dépôt
+
+```powershell
+$env:CARGO_TARGET_DIR = 'target-net'; cargo build -p xivsim-server
+$env:CARGO_TARGET_DIR = 'target-ui';  cargo build -p xivsim-app
+target-net\debug\xivsim-server.exe                       # 127.0.0.1:8787
+target-ui\debug\xivsim.exe --pack packs/tea --phase 1 --host --nick Hoster --seat r1 [--server ws://127.0.0.1:8787]
+# le log de l'hôte dit « XIVSIM_NET host Hoster session CODE » (le code est aussi dans le panneau Encounter)
+target-ui\debug\xivsim.exe --pack packs/tea --join CODE --nick Waju [--seat m1]
+```
+
+Ou par l'écran d'accueil (`target-ui\debug\xivsim.exe`) : carte « Play together », pseudo (obligatoire, retenu dans les
+réglages locaux), adresse du serveur (défaut `ws://127.0.0.1:8787`), **Héberger** (lance le combat choisi dans la carte de
+gauche, siège compris) ou code + **Rejoindre**. Un échec (serveur injoignable, pseudo refusé, code inconnu, hôte absent...)
+fait revenir à l'accueil avec la phrase d'erreur (`--mp-error TOKEN`, clés `ui-net-err-*`).
+
+Fonctionnement (`crates/app/src/game/net.rs`, `solo.rs`, `mod.rs`) : la fenêtre se connecte au relais sur un thread.
+Hôte : `Solo::hosted` = `Host` + client local en mémoire + le `WsTransport` en transport distant (les invités arrivent en
+cours de combat, sièges libres sur bots). Invité : `Solo::guest` = un `Client` seul, aucune simulation ; il construit ses
+données statiques (`Static`) quand `run_config` arrive, puis affiche vue, VFX et HUD comme l'hôte. Siège : touche J
+(`take_seat`) ou `--seat`. Pause / vitesse / retry : ignorés côté invité (et refusés par l'hôte). Le HUD « Encounter »
+affiche `Session CODE · N connected` ; la liste d'équipe montre `P1 · pseudo` sur les sièges tenus par une personne.
+Vérifié le 03/12 : hôte (R1) et invité (M1, `--auto-run`) sur la phase 1 de TEA, captures dans `captures/multi/`.
+
+### Parcours vérifié de bout en bout, avec de vraies entrées (03/12)
+
+`crates\app\tests\ui-scripts\run-multi.ps1` lance le relais, la fenêtre A et, quand A a écrit son code, la fenêtre B ;
+chaque fenêtre rejoue son script (`--input-script`, voir `docs/tech/ui-recette.md`, parcours 8). Le code de session passe
+de A à B par un fichier : `--session-code-file <fichier>` (hôte : écrit le code dès que le relais l'a donné ; l'accueil
+transmet l'option au combat) et l'étape de script `textfile <fichier>` (tape le contenu du fichier dans le champ qui a
+le focus). Ctrl+V colle aussi le presse-papier dans les champs de l'accueil (`kit/field.rs`, `clipboard_text` : outil
+du système, pas de crate). Traces : `XIVSIM_NET view t=.. paused=.. host=.. peers=.. humans=[siège=(x,z)]` une fois par
+seconde (position des sièges tenus par une personne, vue de la fenêtre qui trace), `XIVSIM_NET guest: Pause not sent`
+(commande de temps refusée côté invité), `XIVSIM_NET session ended: Disconnected` (hôte parti).
+
+| Étape | Résultat |
+|-------|----------|
+| Accueil A : pseudo `Hoster`, bascule « joueurs immortels », **Héberger** | OK : code dans `target-ui/session.code` et dans le panneau Encounter |
+| Accueil B : pseudo `Waju`, code tapé depuis le fichier, **Rejoindre** | OK : `XIVSIM_NET guest Waju in session ..`, le combat de A avance chez B |
+| B : PageDown, J | OK : `seat None -> Some(T1)` ; chez A la ligne MT devient `MT · Waju` + « immortal » |
+| B : W maintenu 2 s | OK : B `move dir=(0,-1)`, la position de T1 passe de (99.9, 92.7) à (99.9, 80.3) **chez A et chez B** (trace) |
+| Pause de A | OK : `paused=true` chez B (« Paused » dans son encart) |
+| B tente de mettre en pause / de reprendre | OK : `guest: Pause not sent`, `guest: Resume not sent`, l'état ne change pas |
+| A quitte | OK (défaut corrigé) : B revient à l'accueil avec « The host left the session. » (`mp-error host-left`) ; avant, B restait sur un combat figé avec un message de debug |
+
+Défauts trouvés et corrigés pendant ce parcours : retour à l'accueil de l'invité quand l'hôte part (`back_home` dans
+`game/mod.rs`) ; débrief invité : boutons Retry remplacés par « L'hôte relance la tentative » ; collage dans les
+champs ; le panneau Enmity chevauchait l'encart Encounter dès qu'une session ajoute la ligne « Session CODE » (panneaux
+Enmity et Timeline descendus de 18 px). Captures : `captures/multi/r2-*.png`.
+
+Réglages de session : la pause (Échap), page Réglages, montre les bascules d'immortalité d'entraînement (R10 / R12) et
+les options du pack pour la **prochaine tentative** ; l'hôte les envoie (`HostCtl::SetImmortalPlayers`,
+`SetImmortalBots`, `SetOption { key, value }`, ce dernier ajouté ici, écrit `lobby.run.options`) et un invité les voit en
+lecture seule (« Seul l'hôte change ces réglages »). Depuis l'accueil, elles partent à l'hôte par `--immortal-players`,
+`--immortal-bots`, `--option id=on|off`.
+
+## Robustesse de session, relais durci, web (04/12/2026)
+
+- **Code** : 8 caractères (alphabet de 31 symboles sans 0 O 1 I L), tirés d'un générateur cryptographique ; le champ de
+  l'accueil en accepte 8.
+- **Refus** (jeton lisible dans l'interface, `ui-net-err-*` en fr et en); `429 rate_limited`, `503 server_full`, `409
+  session_full`, `403 banned` s'ajoutent à la liste du protocole. Messages : expulsé, banni, session pleine, partie
+  verrouillée, versions de protocole ou de pack différentes, connexion perdue, hôte parti.
+- **Reconnexion** (couche session, le relais n'y est pour rien) : un invité coupé retente 8 fois (0,5 s, 1, 2, 3, 4, 5,
+  5, 5) ; l'hôte a gardé son siège dans `departed`, et le `rejoin_token` du `Hello` le lui rend. Le HUD affiche
+  « Reconnexion... », l'échec des 8 essais ramène à l'accueil avec `connection-lost`.
+- **Interpolation** : le délai d'affichage de l'invité suit le temps d'aller-retour mesuré (`--net-delay MS` le fixe).
+  Mesuré sur le lien simulé (75 ms par sens, 2 % de perte) : 16 ms fixe, 51 saccades ; 100 ms fixe, 36 ; adaptatif, 25
+  (lien propre : 24).
+- **Relais** (`server/` et `cloudflare/`, mêmes limites) : trame invité 256 Kio, hôte 8 Mio, 500 sessions, 16 pairs,
+  inactivité 90 s (ping 30 s), débit de messages par pair, 20 créations par minute et par adresse, 30 échecs de code par
+  minute, session sans hôte supprimée après 120 s, bannissement par adresse, rien du contenu n'est journalisé.
+  Drapeaux de `xivsim-server` : `--trust-proxy --max-sessions --max-peers --create-per-min --join-fail-per-min`.
+- **TLS** : le client natif parle `wss://` (rustls, racines webpki) ; `XIVSIM_TLS_CA=fichier.pem` ajoute une racine
+  (relais de test). Le web utilise celui du navigateur. Collage : événement `paste` du navigateur (Ctrl+V) sur le
+  champ du code.
+- **Web** : `WsTransport` du navigateur (`ws_web.rs`) ; `index.html?join=CODE&nick=NOM&server=...`.
+- **Cloudflare** : `cloudflare/`, voir `cloudflare.md`.
+
+### Tests de bout en bout (commandes dans `COMMANDES.md`)
+
+| Test | Preuve (04/12/2026) |
+|---|---|
+| hôte sans fenêtre + 7 invités simulés contre `server/` | `relay-e2e native`, 9 scénarios PASS ; journal de l'hôte identique au solo (821 lignes) |
+| idem contre le relais Cloudflare local | `relay-e2e cloudflare`, 9 scénarios PASS |
+| .exe hôte + invité web, puis l'inverse | `app-e2e exe-host-web-guest` et `web-host-exe-guest` PASS (le siège m1 bouge, vu des deux côtés) |
+| coupure et retour d'un invité | `reconnect-cut` (4 invités, siège et pseudo gardés) ; .exe réel : `reconnect-real` |
+| 150 ms et 2 % de perte | `link-150ms-2pct`, journal identique au solo |
+| Worker (protocole, plafonds, bannissement, fichiers non publics) | `npm test` dans `cloudflare/`, 38 PASS |
+| `wss://` | `net-sim` contre `wrangler dev` derrière un terminateur TLS local (`tools/multi/tlsproxy.mjs`), CA de test : PASS ; sans la CA : `UnknownIssuer` refusé |
+
+La perte est simulée au niveau TCP (une perte = un blocage de retransmission), pas en paquets.
+
+## Changer de combat dans la session (protocole de session 3, 04/12/2026)
+
+Le menu pause de l'hôte (et du solo) a une page « Changer de combat / phase » qui reprend les sélecteurs de l'accueil
+(combat, mode, phase, mécanique, point de départ, strat). Valider relance le combat pour tous : connexion, pseudo et siège
+des joueurs gardés, sièges vides aux bots, choix de hasard remis aux défauts du nouveau point. Les invités n'ont pas de
+bouton, seulement la ligne « seul l'hôte… ».
+
+- Protocole : `PROTOCOL_VERSION` 2 -> 3 (un invité plus ancien reçoit le refus de version, en en/fr). Le relais ne change
+  pas : il ne lit pas les messages de session (sa version, 1, est à part).
+- Deux temps : `HostCtl::ChangeFight(RunRequest)` -> l'hôte passe en `SessionPhase::Loading` (rien ne tourne, pas de
+  trames) et envoie `HostMsg::NewFight{id,pack,mode,strat,timeout_s}` ; chaque invité charge puis répond
+  `ClientMsg::FightReady{change,packs}`. L'hôte lance dès que tous les invités assis sont prêts, sinon au bout de
+  `FIGHT_LOAD_TIMEOUT_S` = 20 s.
+- Un invité sans le pack, ou avec une autre version, reste connecté : fenêtre « pack manquant » avec seul bouton Quitter ;
+  il est compté prêt (il garde un pilote bot), un ack tardif remet `pack_ok` à jour. Les paquets voisins sont cherchés
+  dans le dossier frère du pack courant.
+- Reconnexion / arrivée pendant un changement : l'invité reçoit le `NewFight` ou le `RunStarted` courant, jamais celui de la
+  création (`FightKey` compare ce que la fenêtre a construit à ce que la session joue).
+- Preuves : tests de `crates/session/tests/session.rs`, `solo.rs::change_tests` ; `net-sim --scenario change` et
+  `relay-e2e.mjs native --only change` (hôte + 3 invités, p1 -> p3 puis packs/dsr, mêmes sièges, journal identique à un run
+  lancé au point ; invité sans pack reste ; retour d'un invité trouve dsr). Ne pas utiliser `--speed 0` contre le relais
+  (limite de débit par connexion, invités coupés) : vitesse 1.
+
+## Reste à faire
+
+- Interface d'expulsion pour l'hôte (la commande `HostCtl::Kick` et le bannissement du relais marchent, éprouvés par
+  `net-sim` ; aucune liste de joueurs dans l'interface n'existe encore, ni pour les sièges).
+- Bouton « Coller » (le Ctrl+V du navigateur marche ; `web_paste::request` lit l'API Clipboard mais n'est pas branché).
+- Liste de sessions publiques / appariement dans l'accueil : le Worker sait créer une session publique
+  (`public=1&title=`) et la lister (`GET /sessions`), le relais natif non, aucune interface.
+- Un invité qui arrive avant que l'hôte ait fini de charger n'a pas d'événements de la première image (VFX déjà en
+  cours reconstruits à la vue suivante).
+- Mesures sur le vrai Cloudflare (latence, coût en requêtes Durable Objects) : seul `wrangler dev` a servi.
+- WebRTC pair-à-pair éventuel.

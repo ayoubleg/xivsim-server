@@ -1,0 +1,20 @@
+{
+  "name": "xivsim-cloudflare",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Relay (Worker + Durable Objects) and static hosting of xivsim on Cloudflare. Nothing here is deployed by a script of the repository: see docs/tech/cloudflare.md.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.toml",
+    "dev:https": "wrangler dev --config wrangler.toml --local-protocol https",
+    "check": "wrangler deploy --dry-run --outdir .wrangler/dry --config wrangler.toml",
+    "stage": "node scripts/stage-web.mjs",
+    "stage:check": "node scripts/stage-web.mjs --check",
+    "release:dry": "node scripts/upload-release.mjs",
+    "deploy": "wrangler deploy --config wrangler.toml",
+    "test": "node test/placement.test.mjs && node test/worker.test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

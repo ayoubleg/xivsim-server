@@ -1,0 +1,67 @@
+# xivsim on Cloudflare, free plan: ONE Worker = the private site behind a shared password, the session relay (Durable
+# Objects), presigned URLs to the private game files (R2), the FF Logs relay. Plan, decisions and the owner's steps:
+# docs/tech/cloudflare.md. No secret, account id, e-mail or domain is written here.
+#
+# The Worker's name gives its address: https://<name>.<account subdomain>.workers.dev (change `name` to rename).
+name = "xivsim"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+# Static assets: `npm run stage` fills ./public with site/public (pages), site/data (/data/) and, only with
+# `--with-play`, the simulator's page and glue (/play/). Never a game file, an .xpk, a wasm or an exe (the stage
+# script refuses them). The Worker runs first everywhere (the lock), except the site's own CSS, fonts and scripts,
+# which hold no game data and are served without a Worker request (negative patterns, static-assets/binding).
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/*", "!/css/*", "!/fonts/*", "!/js/*"]
+not_found_handling = "none"
+
+# One room per session (hibernatable WebSockets), one registry for creation limits, listing, code checks and the
+# login-try limit. SQLite classes only: the free plan allows nothing else.
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Registry"]
+
+# Private bucket: pack archives (.xpk), the simulator's wasm, the programs, and manifest.json. Never public, no r2.dev,
+# no custom domain. The Worker reads everything through this binding (src/files.js): at most ONE R2 read (class B) per
+# Worker request, never a class A operation (budget: docs/tech/cloudflare.md section 3).
+[[r2_buckets]]
+binding = "PRIVATE"
+bucket_name = "xivsim-private"
+
+# Settings. SECRETS are NOT here (`npx wrangler secret put <NAME>`, typed by the owner at the prompt):
+#   SITE_PASSWORD         shared password of the site (unset = everything locked but the login page)
+#   COOKIE_SECRET         optional, long random: signs the cookies (rotate to log everybody out)
+#   TURNSTILE_SECRET      optional: with TURNSTILE_SITE_KEY below, a Turnstile check on the login form
+# Only with XPK_SIGNED_URLS = "1" (off): R2_ACCOUNT_ID, R2_ACCESS_KEY_ID (Object Read only token), R2_SECRET_ACCESS_KEY.
+[vars]
+TURNSTILE_SITE_KEY = ""       # public site key of a Turnstile widget (empty = no Turnstile)
+RATE_LOGIN_PER_MIN = "20"     # login POSTs per address per minute (plus: 8 wrong passwords = 5 min lock)
+RATE_FILES_PER_MIN = "300"    # /files requests per address per minute, counted in the isolate's memory
+FILES_MAX_RANGE_B = "8388608" # largest range served in one answer (the 206 says what was sent)
+FILES_MIN_RANGE_B = "0"       # > 0: smaller ranges are extended to this size (the client must read Content-Range); 0 = off
+XPK_SIGNED_URLS = "0"         # "1" = old mode: /api/xpk-url and /files redirect to presigned R2 URLs (needs the R2 secrets, CORS)
+RATE_SIGN_PER_MIN = "30"      # presigned URLs (signed mode only) per address per minute
+RATE_FFLOGS_PER_MIN = "60"    # FF Logs relay queries per address per minute
+LOGIN_FAIL_DELAY_MS = "750"   # answer delay after a wrong password
+R2_BUCKET = "xivsim-private"  # signed mode only
+XPK_URL_TTL_S = "1800"        # life of a presigned URL, seconds (60 .. 86400), signed mode only
+COOKIE_DOMAIN = ""            # empty = host-only cookie (works on workers.dev and on a custom domain alike)
+DO_LOCATION_HINT = "weur"     # where the Durable Objects (ROOM, REGISTRY) are first created: best effort, first get() only; "" = default
+MAX_SESSIONS = "500"
+MAX_PEERS = "16"
+GUEST_FRAME = "262144"
+HOST_FRAME = "8388608"
+CREATE_PER_MIN = "20"
+JOIN_FAIL_PER_MIN = "30"
+IDLE_SESSION_S = "600"

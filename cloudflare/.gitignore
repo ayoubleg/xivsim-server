@@ -1,0 +1,6 @@
+node_modules/
+.wrangler/
+public/
+.dev.vars
+*.log
+.private-uploaded.json
