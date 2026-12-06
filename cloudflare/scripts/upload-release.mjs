@@ -16,7 +16,8 @@
 // Keys: xpk/<version>/<name>, releases/<version>/<name>, play/<version>/xivsim_bg.wasm.gz (versioned, never overwritten).
 // Big files go through rclone (S3 multipart; remote `r2:` configured by the owner with their own R2 key, outside the
 // repository); `wrangler r2 object put` takes at most 315 MB (r2/objects/upload-objects). The manifest goes last, so a
-// half-finished upload is never announced. No --wasm = no simulator announced: /play/ stays "coming soon".
+// half-finished upload is never announced; then the files of the release announced before, that the new manifest no
+// longer names, are deleted from the bucket (one release stored at a time). No --wasm = no simulator announced: /play/ stays "coming soon".
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -113,5 +114,26 @@ for (const [file, key] of uploads) {
   if (mode === 'remote' && fs.statSync(file).size > 310_000_000) run('rclone', ['copyto', `"${file}"`, `r2:${bucket}/${key}`, '--s3-no-check-bucket']);
   else run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', `"${file}"`, `--${mode === 'dry' ? 'remote' : mode}`]);
 }
-run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/manifest.json`, '--file', `"${manFile}"`, '--content-type', 'application/json', `--${mode === 'local' ? 'local' : 'remote'}`]);
+// The manifest announced until now: its files are removed once the new one is announced (the bucket holds one release,
+// the free plan stores 10 GB). Read before anything is sent; no manifest yet (first release) = nothing to remove.
+const where = `--${mode === 'local' ? 'local' : 'remote'}`;
+const keysOf = (m) => [...(m.packs || []), ...(m.programs || []), ...(m.play?.wasm ? [m.play.wasm] : [])].map((f) => f.key);
+let before = [];
+if (mode !== 'dry') {
+  const r = spawnSync('npx', ['wrangler', 'r2', 'object', 'get', `${bucket}/manifest.json`, '--pipe', where], {
+    cwd: cf, shell: true, encoding: 'utf8', maxBuffer: 16 << 20, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
+  });
+  try {
+    before = keysOf(JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))));
+  } catch {
+    console.log('no manifest read from the bucket: nothing of an older release will be removed');
+  }
+}
+run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/manifest.json`, '--file', `"${manFile}"`, '--content-type', 'application/json', where]);
+// only keys of the shapes this script writes, and never one the new manifest announces
+const live = new Set(keysOf(man));
+for (const key of before) {
+  if (live.has(key) || !/^(xpk|releases|play)\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/.test(key)) continue;
+  run('npx', ['wrangler', 'r2', 'object', 'delete', `${bucket}/${key}`, where]);
+}
 console.log(`${mode === 'dry' ? 'DRY RUN, nothing sent. ' : ''}manifest: ${manFile}`);
