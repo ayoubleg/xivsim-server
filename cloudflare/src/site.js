@@ -29,6 +29,15 @@ export function publicManifest(m) {
   };
 }
 
+/**
+ * The build date as site/serve.py gives it: `modified` in epoch seconds. The manifest holds it as an ISO UTC string
+ * (written by upload-release.mjs); an old manifest without it, or an unreadable one, gives no field (the page shows a dash).
+ */
+const withModified = ({ modified, ...rest }) => {
+  const s = typeof modified === "string" ? Date.parse(modified) : NaN;
+  return Number.isFinite(s) ? { ...rest, modified: Math.floor(s / 1000) } : rest;
+};
+
 /** `/api/site`, the shape site/serve.py answers (site/public/js/common.js reads it). */
 export function siteInfo(m, signed = false) {
   const pm = publicManifest(m);
@@ -36,8 +45,8 @@ export function siteInfo(m, signed = false) {
     profile: "private",
     version: pm.version,
     play: !!pm.play,
-    packs: pm.packs.map((p) => ({ ...p, url: `/files/${encodeURIComponent(p.name)}`, ...(signed ? { signed: `/api/xpk-url/${encodeURIComponent(p.name)}` } : {}) })),
-    programs: pm.programs.map((p) => ({ ...p, url: `/files/${encodeURIComponent(p.name)}` })),
+    packs: pm.packs.map((p) => ({ ...withModified(p), url: `/files/${encodeURIComponent(p.name)}`, ...(signed ? { signed: `/api/xpk-url/${encodeURIComponent(p.name)}` } : {}) })),
+    programs: pm.programs.map((p) => ({ ...withModified(p), url: `/files/${encodeURIComponent(p.name)}` })),
     fflogs_server_key: false, // no FF Logs key on the server: the user's own key comes with each request
   };
 }

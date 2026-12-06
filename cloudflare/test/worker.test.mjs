@@ -80,8 +80,8 @@ async function relayAndLimits() {
   fs.writeFileSync(man, JSON.stringify({
     version: 't1',
     play: { wasm: { key: 'play/t1/xivsim_bg.wasm.gz', size: 33, sha256: 'ab'.repeat(32), gzip: true } },
-    packs: [{ name: 'tea.xpk', fight: 'tea', key: 'xpk/t1/tea.xpk', size: 18, sha256: 'cd'.repeat(32), public: false }],
-    programs: [{ name: 'xivsim.exe', platform: 'windows', role: 'sim', key: 'releases/t1/xivsim.exe', size: 5, sha256: 'ef'.repeat(32) }],
+    packs: [{ name: 'tea.xpk', fight: 'tea', key: 'xpk/t1/tea.xpk', size: 18, modified: '2026-03-04T05:06:07.000Z', sha256: 'cd'.repeat(32), public: false }],
+    programs: [{ name: 'xivsim.exe', platform: 'windows', role: 'sim', label: 'Windows 10 / 11 (x64)', modified: '2026-03-04T05:06:08.000Z', key: 'releases/t1/xivsim.exe', size: 5, sha256: 'ef'.repeat(32) }],
   }));
   put('xivsim-private', 'manifest.json', man);
   const tea = path.join(cf, '.wrangler', 'tea.xpk');
@@ -90,7 +90,7 @@ async function relayAndLimits() {
   const exe = path.join(cf, '.wrangler', 'xivsim.exe');
   fs.writeFileSync(exe, '12345');
   put('xivsim-private', 'releases/t1/xivsim.exe', exe);
-  const p = dev(port, { MAX_PEERS: 3, GUEST_FRAME: 4096, GUEST_MSGS_PER_SEC: 50, CREATE_PER_MIN: 1000, JOIN_FAIL_PER_MIN: 6, MAX_SESSIONS: 1000, FFLOGS_TOKEN_URL: `http://127.0.0.1:${FF_PORT}/token`, FFLOGS_API_URL: `http://127.0.0.1:${FF_PORT}/api`, RATE_FILES_PER_MIN: 24, RATE_FFLOGS_PER_MIN: 6, LOGIN_FAIL_DELAY_MS: 300, FILES_MAX_RANGE_B: 8 });
+  const p = dev(port, { MAX_PEERS: 3, GUEST_FRAME: 4096, GUEST_MSGS_PER_SEC: 50, CREATE_PER_MIN: 1000, JOIN_FAIL_PER_MIN: 6, INFO_PER_MIN: 12, MAX_SESSIONS: 1000, FFLOGS_TOKEN_URL: `http://127.0.0.1:${FF_PORT}/token`, FFLOGS_API_URL: `http://127.0.0.1:${FF_PORT}/api`, RATE_FILES_PER_MIN: 24, RATE_FFLOGS_PER_MIN: 6, LOGIN_FAIL_DELAY_MS: 300, FILES_MAX_RANGE_B: 8 });
   try {
     await up(port);
     // --- protocol
@@ -157,6 +157,37 @@ async function relayAndLimits() {
     for (let i = 0; i < 400; i++) f.ws.send(new Uint8Array([1]));
     await sleep(800);
     ok(f.closed && f.closed.code === 1008, 'message flood: close 1008', JSON.stringify(f.closed));
+    // --- what is this session? GET /sessions/<code>: the host pushes {t:"info"}, the code alone reads it back
+    const code4 = await create(port);
+    const peek = async (c) => { const r = await fetch(`${base(port)}/sessions/${c}`); return [r.status, await r.text()]; };
+    ok((await peek(code4))[1] === 'host_absent', 'info: created but not hosted -> 409 host_absent');
+    const h4 = sock(port, code4, 'host', 'Hoster');
+    await h4.open;
+    await h4.next();
+    let [is, ib] = await peek(code4);
+    let ij = JSON.parse(ib);
+    ok(is === 200 && ij.code === code4 && ij.peers === 1 && ij.info === null && ij.v === 1, 'info: hosted, nothing published -> info null, 1 peer', ib);
+    const sample = { schema: 1, protocol: 5, pack: { id: 'tea', version: '1' }, people: [{ nick: 'Hoster', role: 'host', seat: 'R1' }], seats: ['bot', 'bot', 'bot', 'bot', 'bot', 'bot', 'human', 'empty'] };
+    h4.ws.send(JSON.stringify({ t: 'info', info: sample }));
+    await sleep(400);
+    [is, ib] = await peek(code4.toLowerCase());
+    ij = JSON.parse(ib);
+    ok(is === 200 && JSON.stringify(ij.info) === JSON.stringify(sample), 'info: what the host published is served (code case-insensitive)', ib);
+    const g4 = sock(port, code4, 'guest', 'Watcher');
+    await g4.open;
+    await g4.next();
+    ok(JSON.parse((await peek(code4))[1]).peers === 2, 'info: peer count follows the guests');
+    h4.ws.send(JSON.stringify({ t: 'info', info: [1, 2] }));
+    h4.ws.send(JSON.stringify({ t: 'info', info: { pad: 'x'.repeat(5000) } }));
+    await sleep(400);
+    ok(JSON.stringify(JSON.parse((await peek(code4))[1]).info) === JSON.stringify(sample), 'info: a non-object or an over-cap info is ignored, the last good one stays');
+    g4.ws.send(JSON.stringify({ t: 'info', info: { evil: true } }));
+    await sleep(300);
+    ok(JSON.stringify(JSON.parse((await peek(code4))[1]).info) === JSON.stringify(sample), 'info: a guest cannot publish');
+    ok((await peek('ZZZZZZZZ'))[0] === 404, 'info: unknown code -> 404 session_not_found');
+    let lastInfo = 0;
+    for (let i = 0; i < 20; i++) lastInfo = (await peek(code4))[0];
+    ok(lastInfo === 429, 'info: reads are rate limited per address (INFO_PER_MIN) -> 429', String(lastInfo));
     // --- host leaves: guests are told, the code is gone
     const code3 = await create(port);
     const h3 = sock(port, code3, 'host', 'Hoster');
@@ -240,6 +271,8 @@ async function relayAndLimits() {
     // --- manifest, /api/site, presigned URLs (off by default)
     const info = await (await req('/api/site', { headers: cookie })).json();
     ok(info.profile === 'private' && info.play === true && info.packs[0].name === 'tea.xpk' && info.packs[0].url === '/files/tea.xpk' && !('key' in info.packs[0]) && info.fflogs_server_key === false, '/api/site: packs from the manifest, no R2 key', JSON.stringify(info));
+    ok(info.packs[0].modified === Date.parse('2026-03-04T05:06:07.000Z') / 1000 && info.programs[0].modified === Date.parse('2026-03-04T05:06:08.000Z') / 1000, '/api/site: modified = epoch seconds, as site/serve.py', JSON.stringify(info.programs[0]));
+    ok(info.programs[0].label === 'Windows 10 / 11 (x64)' && info.programs[0].role === 'sim' && info.programs[0].platform === 'windows', '/api/site: the program label goes through');
     const pm = await (await req('/manifest.json', { headers: cookie })).json();
     ok(pm.version === 't1' && pm.packs[0].sha256 === 'cd'.repeat(32) && !JSON.stringify(pm).includes('"key"'), '/manifest.json: version and SHA-256, no R2 key');
     ok(!('signed' in info.packs[0]), '/api/site: no presigned-URL field when signing is off');

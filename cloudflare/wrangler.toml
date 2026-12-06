@@ -7,6 +7,8 @@ name = "xivsim"
 main = "src/index.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
+# no per-version preview addresses: one public address only
+preview_urls = false
 
 # Static assets: `npm run stage` fills ./public with site/public (pages), site/data (/data/) and, only with
 # `--with-play`, the simulator's page and glue (/play/). Never a game file, an .xpk, a wasm or an exe (the stage
@@ -47,7 +49,9 @@ bucket_name = "xivsim-private"
 [vars]
 TURNSTILE_SITE_KEY = ""       # public site key of a Turnstile widget (empty = no Turnstile)
 RATE_LOGIN_PER_MIN = "20"     # login POSTs per address per minute (plus: 8 wrong passwords = 5 min lock)
-RATE_FILES_PER_MIN = "300"    # /files requests per address per minute, counted in the isolate's memory
+RATE_FILES_PER_MIN = "6000"   # /files requests per address per minute, counted in the isolate's memory. The page reads an
+                              # archive one entry per request: a fight start asks for several hundred in a few seconds (300 cut
+                              # the models of TEA P1 off, 06/12/2026); 6000 covers every entry of the largest archive (dsr.xpk, 4573)
 FILES_MAX_RANGE_B = "8388608" # largest range served in one answer (the 206 says what was sent)
 FILES_MIN_RANGE_B = "0"       # > 0: smaller ranges are extended to this size (the client must read Content-Range); 0 = off
 XPK_SIGNED_URLS = "0"         # "1" = old mode: /api/xpk-url and /files redirect to presigned R2 URLs (needs the R2 secrets, CORS)

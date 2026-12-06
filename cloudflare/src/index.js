@@ -195,6 +195,21 @@ async function relay(request, env, url, ip) {
     return json({ code: r.code });
   }
   if (path === "/sessions" && request.method === "GET") return json({ sessions: await registry(env).list() });
+  // what is this session? (the code alone): the registry checks the code and the rates, the room serves its last info
+  const mi = path.match(/^\/sessions\/([^/]+)$/);
+  if (mi && request.method === "GET") {
+    let code = "?";
+    try {
+      code = decodeURIComponent(mi[1]).toUpperCase();
+    } catch {}
+    const verdict = CODE_RE.test(code) ? await registry(env).peek(code, ip) : await registry(env).peek("?", ip);
+    if (verdict === "rate_limited") return refuse(429, "rate_limited");
+    if (verdict !== "ok") return refuse(404, verdict);
+    const r = await roomStub(env, code).sessionInfo();
+    if (r.error) return refuse(409, r.error);
+    const body = `{"code":"${code}","v":${RELAY_PROTOCOL},"peers":${r.peers},"info":${r.info ?? "null"}}`;
+    return new Response(body, { headers: { ...CORS, "content-type": "application/json", "cache-control": "no-store" } });
+  }
   const m = path.match(/^\/sessions\/([^/]+)\/ws$/);
   if (m && request.method === "GET") {
     if (Number(url.searchParams.get("v")) !== RELAY_PROTOCOL) return refuse(426, "protocol_version");

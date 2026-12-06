@@ -55,15 +55,38 @@ version mémoire).
 $env:CARGO_TARGET_DIR = 'target-net'; cargo build -p xivsim-server
 $env:CARGO_TARGET_DIR = 'target-ui';  cargo build -p xivsim-app
 target-net\debug\xivsim-server.exe                       # 127.0.0.1:8787
-target-ui\debug\xivsim.exe --pack packs/tea --phase 1 --host --nick Hoster --seat r1 [--server ws://127.0.0.1:8787]
+target-ui\debug\xivsim.exe --pack packs/tea --phase 1 --host --nick Hoster --seat r1 --server ws://127.0.0.1:8787
 # le log de l'hôte dit « XIVSIM_NET host Hoster session CODE » (le code est aussi dans le panneau Encounter)
-target-ui\debug\xivsim.exe --pack packs/tea --join CODE --nick Waju [--seat m1]
+target-ui\debug\xivsim.exe --pack packs/tea --join CODE --nick Waju [--seat m1] --server ws://127.0.0.1:8787
 ```
 
+Serveur par défaut du sim natif (`net::default_server`), par priorité : `--server` ; la variable d'environnement
+`XIVSIM_DEFAULT_SERVER` au lancement ; la valeur figée dans le binaire à la compilation (même variable, lue par
+`option_env!` ; `crates/app/build.rs` force la recompilation quand elle change ; `tools/build-web.ps1` et
+`tools/build-macos.sh` chargent `.env`, voir `.env.example`) ; sinon `ws://127.0.0.1:8787`. Un réglage enregistré égal à
+`ws://127.0.0.1:8787` (ou vide) compte comme « pas de choix » et laisse passer le défaut ci-dessus ; une autre adresse
+saisie est respectée. Les scripts de `tools/multi` passent `--server` explicitement. Dans le navigateur, le défaut se
+déduit de l'origine de la page (repli : la valeur ci-dessus).
+
 Ou par l'écran d'accueil (`target-ui\debug\xivsim.exe`) : carte « Play together », pseudo (obligatoire, retenu dans les
-réglages locaux), adresse du serveur (défaut `ws://127.0.0.1:8787`), **Héberger** (lance le combat choisi dans la carte de
+réglages locaux), adresse du serveur (défaut : voir ci-dessus), **Héberger** (lance le combat choisi dans la carte de
 gauche, siège compris) ou code + **Rejoindre**. Un échec (serveur injoignable, pseudo refusé, code inconnu, hôte absent...)
 fait revenir à l'accueil avec la phrase d'erreur (`--mp-error TOKEN`, clés `ui-net-err-*`).
+
+### Partager le code (panneau Encounter)
+
+En session, sous la ligne « Session CODE », deux boutons : **Copier le code** et **Copier le lien d'invitation** (le
+bouton affiche « Copié » 1,5 s). Presse-papiers : navigateur = `navigator.clipboard.writeText` (au clic) ; natif = outil de
+la plateforme (`clip`, `pbcopy`, `wl-copy` puis `xclip`), échec silencieux si absent (`kit::field::set_clipboard_text`).
+Lien (`net::invite_link`) : navigateur = origine + chemin de la page + `?pack=<archive de l'hôte>&join=CODE` (le `pack=` seulement
+quand la page de l'hôte a été ouverte sur une archive `.xpk` de la même origine, `net::invite_pack_param` ; l'invité reçoit ainsi les
+fichiers du jeu) (+ `&server=` si le relais n'est pas celui déduit de la page). Version des packs : la connexion compare l'id et la
+version déclarée du pack et de `common` (`docs/tech/pack-format.md` §4), pas leur contenu ; le refus nomme le pack et les deux versions
+(`ui-net-err-pack-version`). Navigateur : l'emplacement `?pack=` de la page reste celui de ce combat à chaque relance (changement de
+combat, retour à l'accueil : `load::web_pack_locations`), l'archive déjà ouverte n'est pas relue (`xpk_remote::registered`) ; natif = `https://<hôte>/play/?join=CODE` pour un relais `wss://<hôte>` (`http://` pour `ws://`),
+seulement si le relais est un nom d'hôte (pas d'IP, `localhost`, `.local`, ni `hôte:port` sans schéma) : sinon le bouton
+lien est masqué. Côté invité, `?join=CODE` sans `nick` arrive à l'accueil avec le code prérempli et « pseudo requis » ;
+le champ code de l'accueil accepte aussi un lien entier collé (`net::extract_code` : le paramètre `join=`).
 
 Fonctionnement (`crates/app/src/game/net.rs`, `solo.rs`, `mod.rs`) : la fenêtre se connecte au relais sur un thread.
 Hôte : `Solo::hosted` = `Host` + client local en mémoire + le `WsTransport` en transport distant (les invités arrivent en
@@ -164,6 +187,59 @@ bouton, seulement la ligne « seul l'hôte… ».
   `relay-e2e.mjs native --only change` (hôte + 3 invités, p1 -> p3 puis packs/dsr, mêmes sièges, journal identique à un run
   lancé au point ; invité sans pack reste ; retour d'un invité trouve dsr). Ne pas utiliser `--speed 0` contre le relais
   (limite de débit par connexion, invités coupés) : vitesse 1.
+
+## Infos de session et salon (protocole de session 5, non publié)
+
+**Question** : « qu'est-ce que cette session ? » avec le seul code, avant de rejoindre. **Mécanisme retenu** : l'hôte publie, le
+relais sert. L'hôte pousse au relais une trame texte `{"t":"info","info":{...}}` à la connexion puis à chaque changement
+(`Host::publish_info` : au plus une fois par seconde, jamais si le JSON est identique ; les pings ne comptent pas) ; le relais
+garde la dernière (objet JSON, 4096 octets au plus, `Limits::info_max` / `INFO_MAX`, le reste est ignoré) et la sert sur
+`GET /sessions/{code}` : `{"code","v":1,"peers":N,"info":{...}|null}`. Refus : `404 session_not_found`, `409 host_absent`,
+`429 rate_limited` (même fenêtre `JOIN_FAIL_PER_MIN` que les échecs de connexion, plus `INFO_PER_MIN` = 60 lectures par adresse
+et par minute). Le relais ne lit pas le contenu. Pourquoi pas une connexion « observateur » : elle occuperait un pair, il
+faudrait un rôle de plus dans les deux relais et une trame de salon dédiée côté hôte ; ici le relais ne gagne qu'un champ.
+Contenu (`xivsim_session::SessionInfo`, `crates/session/src/info.rs`) : version du protocole et du programme, pack (id +
+version déclarée) et base `common`, combat / phase / mécanique / point de départ / strat (ids), état (lobby, en cours, pause,
+déplacement, changement de combat), verrouillée, capacité, personnes (pseudo, rôle hôte / admin / invité, siège) et les huit
+sièges (vide / bot / humain). Rien au-delà de ce qu'un invité voit une fois dedans (ni adresse, ni ping, ni jeton).
+
+**Coût sur le Worker hébergé** : une lecture = 1 requête Worker + 1 appel du registre + 1 appel de la salle (3 requêtes
+facturées). L'écran de salon lit à l'ouverture puis 4 s après chaque réponse (20 s après un `rate_limited`), donc ~15 lectures
+par minute et par invité qui regarde l'écran, soit ~45 requêtes facturées ; il s'arrête sur un code inconnu. Côté hôte :
+un message WebSocket par changement (entrant, comptant comme un message de WebSocket hibernatable) et une écriture de stockage
+de la salle quand le contenu change.
+
+**Accueil par mode** (`ui/home.rs`) : Solo / Créer / Rejoindre en premier ; le bloc Combat ne s'affiche qu'en Solo et en Créer,
+le bloc Session qu'en Créer et en Rejoindre, les réglages toujours. Dernier mode gardé dans `ui.json` (`home_mode`). Lancement :
+`--host` / `?host` -> Créer, `--join` / `--code` / `?join=` -> Rejoindre, sinon le dernier mode. **Rejoindre** : pseudo, code
+(ou lien collé), serveur, **Continuer** ouvre le salon (`ui/lobby.rs`). Avec `--join CODE --nick X` ensemble, le salon
+s'ouvre tout seul ; `--direct` garde l'ancienne entrée directe dans le combat (scripts de `tools/multi`, tests).
+
+**Salon** : participants (hôte / admin / invité / bots), combat, phase, mécanique, état ; choix du siège (libres ou tenus par
+un bot, ou spectateur), pseudo modifiable, Rejoindre / Retour. Le bouton Rejoindre est grisé, avec la phrase dans la langue,
+si : code inconnu, hôte absent, serveur injoignable, session pleine, verrouillée, version du protocole différente, pack absent
+(« il te faut le pack X version V ») ou en autre version. Le pack est cherché comme à l'accueil (natif : dossiers de `packs/`
+et archives `.xpk` découverts ; id + version déclarée du pack + version de sa base). Navigateur : le pack annoncé est lu à
+côté de la page, jamais ailleurs que sur son origine, selon `packs=full|public` (défaut : `full` si la page a été ouverte sur
+une archive `?pack=`, sinon `public`) : `full` = `/files/<id>.xpk`, `public` = `../packs/<id>`.
+
+**Paramètres de la page de jeu** (`?clé=valeur`, = options `--clé valeur` du natif) :
+
+| Paramètre | Effet |
+|---|---|
+| `join=CODE` | mode Rejoindre ; avec `nick`, ouvre le salon (sans `direct`) |
+| `nick=PSEUDO` | pseudo (2 à 20 caractères) |
+| `server=wss://hôte` | relais (défaut : l'origine de la page) |
+| `seat=m1` (`mt` `ot` `h1` `h2` `m1` `m2` `r1` `r2`) | siège proposé dans le salon |
+| `packs=full\|public` | variante des packs lus à côté de la page |
+| `pack=<url .xpk>` | archive de la page (comme avant ; fixe la variante `full` par défaut) |
+| `lang=fr` | langue (si aucune n'est enregistrée) |
+| `host` (+ `phase=` ou `full-pull`) | héberger tout de suite ce combat ; seul : mode Créer à l'accueil |
+| `direct` | `join` + `nick` entrent dans le combat sans salon (tests) |
+
+Changement de combat (`ChangeFight`) pendant le salon : la lecture suivante donne le nouveau combat et le bouton se règle sur
+son pack. Dans le combat : l'invité suit déjà (fenêtre reconstruite, `FightReady`), le pack d'un autre combat est cherché
+à côté du courant (natif) ou selon `packs=` (navigateur).
 
 ## Reste à faire
 

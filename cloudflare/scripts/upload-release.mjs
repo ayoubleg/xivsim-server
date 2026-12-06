@@ -3,8 +3,15 @@
 //
 //   node scripts/upload-release.mjs --version v0.1.0 \
 //       [--pack tea=../dist/tea.xpk]   (a relative path missing from the current folder is looked up under XIVSIM_ROOT)
-//       [--program windows:sim:xivsim.exe=../target/release/xivsim.exe] \
+//       [--program windows:sim:xivsim.exe=../target/release/xivsim.exe]   (platform:role:name[:label]=file)
+//       [--from-site ../site/site.toml]   (the [[pack]] and [[download]] entries of the site file become --pack/--program,
+//                                           with their label; an entry whose file does not exist is skipped with a message;
+//                                           an explicit --pack/--program of the same file name wins; paths as in site.toml,
+//                                           relative to XIVSIM_ROOT) \
 //       [--wasm ../web/pkg/xivsim_bg.wasm.gz] [--remote | --local]
+//
+// Every file of the manifest carries `modified` (its modification time, ISO UTC) and a program its `label`: the Worker's
+// /api/site gives them to the download page in the same fields as site/serve.py (modified = epoch seconds, label).
 //
 // Keys: xpk/<version>/<name>, releases/<version>/<name>, play/<version>/xivsim_bg.wasm.gz (versioned, never overwritten).
 // Big files go through rclone (S3 multipart; remote `r2:` configured by the owner with their own R2 key, outside the
@@ -16,6 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { simRoot } from './roots.mjs';
+import { parseProgramSpec, planFromSite } from './release-plan.mjs';
 
 const cf = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -28,8 +36,8 @@ if (!version || !/^[A-Za-z0-9._-]+$/.test(version)) {
   process.exit(2);
 }
 const sha256 = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
-const need = (f) => {
-  // a relative path is taken from the current folder, else from XIVSIM_ROOT (dist/, target*/, web/ of the sim checkout)
+// a relative path is taken from the current folder, else from XIVSIM_ROOT (dist/, target*/, web/ of the sim checkout)
+const find = (f) => {
   let p = path.resolve(process.cwd(), f);
   if (!fs.existsSync(p) && !path.isAbsolute(f)) {
     try {
@@ -37,36 +45,55 @@ const need = (f) => {
       if (fs.existsSync(q)) p = q;
     } catch {}
   }
-  if (!fs.existsSync(p)) {
-    console.error(`missing: ${p}`);
+  return fs.existsSync(p) ? p : null;
+};
+const need = (f) => {
+  const p = find(f);
+  if (!p) {
+    console.error(`missing: ${path.resolve(process.cwd(), f)}`);
     process.exit(1);
   }
   return p;
 };
+/** Build date of a file: its modification time, ISO UTC (the page shows it as "Built"). */
+const built = (p) => fs.statSync(p).mtime.toISOString();
+
+// --pack / --program given by hand win over the ones --from-site derives (same served name = the explicit one)
+let packSpecs = opt('--pack');
+let programSpecs = opt('--program');
+for (const site of opt('--from-site')) {
+  const siteFile = need(site);
+  // paths of the site file are relative to the sim checkout, as site/serve.py reads them
+  const plan = planFromSite(fs.readFileSync(siteFile, 'utf8'), (f) => !!find(f));
+  for (const s of plan.skipped) console.log(`--from-site: ${s}`);
+  const haveP = new Set(packSpecs.map((s) => path.basename(s.split('=')[1])));
+  const haveG = new Set(programSpecs.map((s) => parseProgramSpec(s).name));
+  packSpecs = [...packSpecs, ...plan.packs.filter((s) => !haveP.has(path.basename(s.split('=')[1].replace(/\\/g, '/'))))];
+  programSpecs = [...programSpecs, ...plan.programs.filter((s) => !haveG.has(parseProgramSpec(s).name))];
+}
 
 const uploads = []; // [file, key, contentType]
 const man = { version, created: new Date().toISOString(), play: null, packs: [], programs: [] };
-for (const spec of opt('--pack')) {
+for (const spec of packSpecs) {
   const [fight, file] = spec.split('=');
   const p = need(file);
   const name = path.basename(p);
   const key = `xpk/${version}/${name}`;
   uploads.push([p, key, 'application/octet-stream']);
-  man.packs.push({ name, fight, key, size: fs.statSync(p).size, sha256: sha256(p), public: /-public\.xpk$/.test(name) });
+  man.packs.push({ name, fight, key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), public: /-public\.xpk$/.test(name) });
 }
-for (const spec of opt('--program')) {
-  const [head, file] = spec.split('=');
-  const [platform, role, name] = head.split(':');
+for (const spec of programSpecs) {
+  const { platform, role, name, label, file } = parseProgramSpec(spec);
   const p = need(file);
   const key = `releases/${version}/${name}`;
   uploads.push([p, key, 'application/octet-stream']);
-  man.programs.push({ name, platform, role: role || 'sim', key, size: fs.statSync(p).size, sha256: sha256(p) });
+  man.programs.push({ name, platform, role, ...(label ? { label } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p) });
 }
 for (const file of opt('--wasm')) {
   const p = need(file);
   const key = `play/${version}/xivsim_bg.wasm${p.endsWith('.gz') ? '.gz' : ''}`;
   uploads.push([p, key, 'application/wasm']);
-  man.play = { wasm: { key, size: fs.statSync(p).size, sha256: sha256(p), gzip: p.endsWith('.gz') } };
+  man.play = { wasm: { key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), gzip: p.endsWith('.gz') } };
 }
 const manFile = path.join(cf, '.wrangler', `manifest-${version}.json`);
 fs.mkdirSync(path.dirname(manFile), { recursive: true });
@@ -82,7 +109,8 @@ const run = (cmd, args) => {
   }
 };
 for (const [file, key] of uploads) {
-  if (mode === 'remote') run('rclone', ['copyto', `"${file}"`, `r2:${bucket}/${key}`, '--s3-no-check-bucket']);
+  // rclone (the owner's R2 key) only for what wrangler cannot send: a smaller file goes with the wrangler login alone
+  if (mode === 'remote' && fs.statSync(file).size > 310_000_000) run('rclone', ['copyto', `"${file}"`, `r2:${bucket}/${key}`, '--s3-no-check-bucket']);
   else run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', `"${file}"`, `--${mode === 'dry' ? 'remote' : mode}`]);
 }
 run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/manifest.json`, '--file', `"${manFile}"`, '--content-type', 'application/json', `--${mode === 'local' ? 'local' : 'remote'}`]);

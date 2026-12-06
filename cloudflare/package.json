@@ -12,7 +12,7 @@
     "stage:check": "node scripts/stage-web.mjs --check",
     "release:dry": "node scripts/upload-release.mjs",
     "deploy": "wrangler deploy --config wrangler.toml",
-    "test": "node test/placement.test.mjs && node test/worker.test.mjs"
+    "test": "node test/placement.test.mjs && node test/release.test.mjs && node test/worker.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4"

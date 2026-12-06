@@ -21,6 +21,7 @@ export class Room extends DurableObject {
       this.np = (await ctx.storage.get("np")) ?? 0;
       this.banned = new Set((await ctx.storage.get("banned")) ?? []);
       this.code = (await ctx.storage.get("code")) ?? null;
+      this.info = (await ctx.storage.get("info")) ?? null;
     });
   }
 
@@ -35,6 +36,13 @@ export class Room extends DurableObject {
     await this.ctx.storage.put("code", code);
     await this.ctx.storage.put("last", Date.now());
     await this.ctx.storage.setAlarm(Date.now() + 60000);
+  }
+
+  /** `GET /sessions/{code}` (through the Worker, after the registry): the last info the host pushed and the peer count. */
+  async sessionInfo() {
+    await this.ready;
+    if (!this.live("host").length) return { error: "host_absent" };
+    return { peers: this.ctx.getWebSockets().filter((w) => !this.gone.has(w) && w.readyState === 1).length, info: this.info };
   }
 
   async fetch(request) {
@@ -138,7 +146,14 @@ export class Room extends DurableObject {
       } catch {
         return;
       }
-      if (v.t === "kick" && Number.isInteger(v.peer)) {
+      if (v.t === "info" && v.info && typeof v.info === "object" && !Array.isArray(v.info)) {
+        // kept as text and served as is; over the cap or unchanged: nothing is written
+        const text = JSON.stringify(v.info);
+        if (text.length <= this.L.infoMax && text !== this.info) {
+          this.info = text;
+          this.ctx.storage.put("info", text);
+        }
+      } else if (v.t === "kick" && Number.isInteger(v.peer)) {
         const g = this.live("guest").find((w) => w.deserializeAttachment()?.peer === v.peer);
         if (g) {
           if (v.ban === true) {
@@ -186,6 +201,7 @@ export class Room extends DurableObject {
     }
     this.ctx.storage.deleteAll().catch(() => {});
     this.ctx.storage.deleteAlarm().catch(() => {});
+    this.info = null;
     this.code = null;
     if (code) registryStub(this.env).end(code).catch(() => {});
   }

@@ -25,6 +25,8 @@ export function limits(env) {
     hostBytesPerSec: n("HOST_BYTES_PER_SEC", 24 << 20),
     createPerMin: n("CREATE_PER_MIN", 20),
     joinFailPerMin: n("JOIN_FAIL_PER_MIN", 30),
+    infoPerMin: n("INFO_PER_MIN", 60),
+    infoMax: n("INFO_MAX", 4096),
     unclaimedTtlMs: n("UNCLAIMED_TTL_S", 120) * 1000,
     idleSessionMs: n("IDLE_SESSION_S", 600) * 1000,
     maxLifetimeMs: n("MAX_LIFETIME_S", 12 * 3600) * 1000,

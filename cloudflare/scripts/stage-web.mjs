@@ -25,7 +25,9 @@ const MAX = 25 * 1024 * 1024;
 /** Is this pack-relative path allowed to be public? */
 export function isPublic(rel) {
   const p = rel.replaceAll('\\', '/');
-  if (p.startsWith('game/')) return p === 'game/index.toml';
+  // Nothing of game/, not even its index.toml: the page serves no game file, and the app draws its placeholders only when
+  // the pack has no game index (crates/app/src/game/placeholders.rs); with the index it would ask for every file (404s).
+  if (p.startsWith('game/')) return false;
   if (p.startsWith('players/') || p.startsWith('bundles/')) return false;
   return true;
 }
@@ -57,6 +59,9 @@ if (withPlay) {
   add(path.join(root, 'web', 'index.html'), 'play/index.html');
   add(path.join(root, 'web', 'pkg', 'xivsim.js'), 'play/pkg/xivsim.js');
   add(path.join(here, '..', 'static', 'config.json'), 'play/config.json');
+  // the list of fight packs the page offers (xivsim-cli pack index); without it the page offers its default pack only
+  const index = path.join(root, 'packs', 'index.json');
+  if (fs.existsSync(index)) add(index, 'packs/index.json');
   for (const id of fs.readdirSync(path.join(root, 'packs'))) {
     const dir = path.join(root, 'packs', id);
     if (!fs.statSync(dir).isDirectory() || id.startsWith('_')) continue;
@@ -91,5 +96,13 @@ for (const [from, to] of plan) {
   const dst = path.join(out, to);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   fs.copyFileSync(from, dst);
+  // a staged pack manifest announces only what is staged: the app downloads every file its manifest lists
+  if (/^packs\/[^/]+\/manifest\.json$/.test(to)) {
+    const m = JSON.parse(fs.readFileSync(from, 'utf8'));
+    if (Array.isArray(m.files)) {
+      m.files = m.files.filter((f) => isPublic(f.path));
+      fs.writeFileSync(dst, JSON.stringify(m));
+    }
+  }
 }
 console.log(`staged in ${out}`);

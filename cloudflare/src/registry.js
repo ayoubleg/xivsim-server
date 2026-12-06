@@ -11,6 +11,7 @@ export class Registry extends DurableObject {
     this.L = limits(env);
     this.creates = new Window();
     this.fails = new Window();
+    this.infos = new Window();
     this.sessions = null; // code -> { c: created ms, h: hosted, pub?: { host, title, guests, pack } }
   }
 
@@ -42,6 +43,17 @@ export class Registry extends DurableObject {
   async check(code, ip) {
     const s = await this.load();
     if (this.fails.over(ip, this.L.joinFailPerMin)) return "rate_limited";
+    if (!s[code]) {
+      this.fails.hit(ip, this.L.joinFailPerMin);
+      return "session_not_found";
+    }
+    return "ok";
+  }
+
+  /** `GET /sessions/{code}`: same checks as `check` (an unknown code is a failed join of the address), plus a read rate of its own. */
+  async peek(code, ip) {
+    const s = await this.load();
+    if (this.fails.over(ip, this.L.joinFailPerMin) || !this.infos.hit(ip, this.L.infoPerMin)) return "rate_limited";
     if (!s[code]) {
       this.fails.hit(ip, this.L.joinFailPerMin);
       return "session_not_found";
@@ -130,6 +142,7 @@ export class Registry extends DurableObject {
     }
     this.creates.sweep();
     this.fails.sweep();
+    this.infos.sweep();
     if (changed) await this.ctx.storage.put("s", s);
     if (Object.keys(s).length) await this.ctx.storage.setAlarm(now + 30000);
   }
