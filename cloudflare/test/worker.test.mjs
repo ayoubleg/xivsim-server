@@ -283,6 +283,8 @@ async function relayAndLimits() {
     ok(wz.status === 200 && wz.headers.get('content-type') === 'application/wasm' && (await wz.text()) === '\0asm-stand-in', 'wasm: served as application/wasm', String(wz.status));
     const raw = await req('/play/pkg/xivsim_bg.wasm', { headers: { ...cookie, 'accept-encoding': 'identity' } });
     ok(raw.status === 200 && (await raw.text()) === '\0asm-stand-in', 'wasm: a client without gzip gets the decompressed bytes');
+    const same = await req('/play/pkg/xivsim_bg.wasm', { headers: { ...cookie, 'if-none-match': `"${'ab'.repeat(32)}"` } });
+    ok(same.status === 304 && same.headers.get('etag') === `"${'ab'.repeat(32)}"`, 'wasm: If-None-Match with the manifest SHA-256 -> 304 (no R2 read)', String(same.status));
     // --- FF Logs relay (local stand-in of fflogs.com)
     const ff = (headers, body = JSON.stringify({ query: '{ x }' })) => req('/api/fflogs', { method: 'POST', headers: { ...cookie, 'content-type': 'application/json', ...headers }, body });
     r = await ff({});

@@ -103,9 +103,16 @@ export async function wasmFile(request, env) {
   if (m === undefined) return warming(env);
   if (!playReady(m) || !env.PRIVATE) return new Response("not found", { status: 404 });
   const w = m.play.wasm;
+  // The key is versioned and never overwritten, so the manifest's SHA-256 names these bytes: a client that holds them
+  // (If-None-Match, after its hour of max-age) gets a 304 without any R2 operation.
+  const tag = typeof w.sha256 === "string" && /^[0-9a-f]{64}$/.test(w.sha256) ? `"${w.sha256}"` : null;
+  const cc = "private, max-age=3600";
+  if (tag && (request.headers.get("if-none-match") || "").split(",").some((t) => t.trim().replace(/^W\//, "") === tag)) {
+    return new Response(null, { status: 304, headers: { "cache-control": cc, etag: tag } });
+  }
   const obj = await env.PRIVATE.get(w.key);
   if (!obj) return new Response("not found", { status: 404 });
-  const headers = new Headers({ "content-type": "application/wasm", "cache-control": "private, max-age=3600", etag: obj.httpEtag });
+  const headers = new Headers({ "content-type": "application/wasm", "cache-control": cc, etag: tag ?? obj.httpEtag });
   const head = request.method === "HEAD";
   if (!w.gzip) return new Response(head ? null : obj.body, { headers });
   if (/gzip/.test(request.headers.get("accept-encoding") || "")) {
