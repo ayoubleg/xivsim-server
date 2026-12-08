@@ -268,9 +268,17 @@ class Site:
             row = {"name": name, "url": "/files/" + urllib.parse.quote(name), "size": p.stat().st_size,
                    "modified": int(p.stat().st_mtime), "sha256": self.sha256(p)}
             if kind == "pack":
-                packs.append({**row, "fight": e.get("fight"), "public": self.profile == "public" or xpk_is_public(p)})
+                # version of the pack: the one of its pack.toml (`<fight>-audio` for the audio archive)
+                pid = e.get("fight", "") + ("-audio" if name.lower().endswith("-audio.xpk") else "")
+                try:
+                    m = re.search(r'^version\s*=\s*"([^"]+)"', (self.root / "packs" / pid / "pack.toml").read_text(encoding="utf-8"), re.M)
+                    row["version"] = m.group(1) if m else None
+                except OSError:
+                    row["version"] = None
+                # the audio archive of a fight (`<fight>-audio.xpk`) is flagged: the simulator reads it for the sound, it is not a fight
+                packs.append({**row, "fight": e.get("fight"), "public": self.profile == "public" or xpk_is_public(p), "audio": name.lower().endswith("-audio.xpk")})
             else:
-                programs.append({**row, "platform": e.get("platform"), "label": e.get("label"), "role": e.get("role", "sim")})
+                programs.append({**row, "platform": e.get("platform"), "label": e.get("label"), "role": e.get("role", "sim"), "version": e.get("version")})
         # the programs in the order of the configuration, a missing one without name nor link
         built = {(pr["platform"], pr["role"], pr["label"]): pr for pr in programs}
         programs = []

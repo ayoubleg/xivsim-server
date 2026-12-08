@@ -21,30 +21,45 @@ fight = "dsr"
 file = "dist/dsr.xpk"
 public_file = "dist/dsr-public.xpk"
 
+# Sound of a fight: its audio archive, `file` only (the sound files are the game's own: never a public archive, so the public
+# profile, which serves `public_file` only, never offers it). The simulator opens `<fight>-audio.xpk` beside the fight's archive
+# (native: same folder, or the program's; web: `/files/<fight>-audio.xpk`) and plays without it when it is absent.
+[[pack]]
+fight = "tea"
+file = "dist/tea-audio.xpk"           # `xivsim-cli pack build packs\tea-audio -o dist\tea-audio.xpk`
+
+[[pack]]
+fight = "dsr"
+file = "dist/dsr-audio.xpk"           # `xivsim-cli pack build packs\dsr-audio -o dist\dsr-audio.xpk`
+
 # Program downloads, listed in this order. The simulator is taken from dist/release/ only; an entry whose file does not
 # exist is shown as "coming soon", without a link.
 [[download]]
 platform = "windows"
 label = "Windows 10 / 11 (x64)"
 name = "xivsim.exe"
+version = "0.1.4"                     # = SIM_VERSION (crates/pack/src/lib.rs)
 file = "dist/release/xivsim.exe"
 
 [[download]]
 platform = "linux"
 label = "Linux (x64)"
 name = "xivsim"
+version = "0.1.4"
 file = "dist/release/xivsim"
 
 [[download]]
 platform = "macos"
 label = "macOS (Apple Silicon)"
 name = "xivsim-macos-arm64"
+version = "0.1.3"                     # macOS binaries are those of 05/12 (no macOS build here): keep the version they really are
 file = "dist/release/xivsim-macos-arm64"
 
 [[download]]
 platform = "macos"
 label = "macOS (Intel)"
 name = "xivsim-macos-intel"
+version = "0.1.3"
 file = "dist/release/xivsim-macos-x86_64"
 
 # Resource extractor: completes a public pack with the files of the user's own game (docs/tech/extract.md). Built for
@@ -54,6 +69,7 @@ platform = "windows"
 role = "extract"
 label = "Windows 10 / 11 (x64), GUI"
 name = "xivsim-extract-gui.exe"
+version = "0.1.0"                     # extractor version (all its builds: 05/12)
 file = "dist/extractor/windows/xivsim-extract-gui.exe"
 
 [[download]]
@@ -61,6 +77,7 @@ platform = "windows"
 role = "extract"
 label = "Windows 10 / 11 (x64), CLI"
 name = "xivsim-extract.exe"
+version = "0.1.0"
 file = "dist/extractor/windows/xivsim-extract.exe"
 
 [[download]]
@@ -68,6 +85,7 @@ platform = "linux"
 role = "extract"
 label = "Linux (x64), CLI"
 name = "xivsim-extract-linux"
+version = "0.1.0"
 file = "dist/extractor/linux-x86_64/xivsim-extract"
 
 [[download]]
@@ -75,6 +93,7 @@ platform = "linux"
 role = "extract"
 label = "Linux (x64), GUI"
 name = "xivsim-extract-gui-linux"
+version = "0.1.0"
 file = "dist/extractor/linux-x86_64/xivsim-extract-gui"
 
 [[download]]
@@ -82,6 +101,7 @@ platform = "macos"
 role = "extract"
 label = "macOS (Apple Silicon), CLI"
 name = "xivsim-extract-macos-arm64"
+version = "0.1.0"
 file = "dist/extractor/macos-arm64/xivsim-extract"
 
 [[download]]
@@ -89,6 +109,7 @@ platform = "macos"
 role = "extract"
 label = "macOS (Apple Silicon), GUI"
 name = "xivsim-extract-gui-macos-arm64"
+version = "0.1.0"
 file = "dist/extractor/macos-arm64/xivsim-extract-gui"
 
 [[download]]
@@ -96,6 +117,7 @@ platform = "macos"
 role = "extract"
 label = "macOS (Intel), CLI"
 name = "xivsim-extract-macos-intel"
+version = "0.1.0"
 file = "dist/extractor/macos-x86_64/xivsim-extract"
 
 [[download]]
@@ -103,4 +125,5 @@ platform = "macos"
 role = "extract"
 label = "macOS (Intel), GUI"
 name = "xivsim-extract-gui-macos-intel"
+version = "0.1.0"
 file = "dist/extractor/macos-x86_64/xivsim-extract-gui"

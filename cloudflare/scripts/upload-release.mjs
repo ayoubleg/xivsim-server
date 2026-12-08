@@ -24,7 +24,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { simRoot } from './roots.mjs';
-import { parseProgramSpec, planFromSite } from './release-plan.mjs';
+import { parseProgramSpec, parseSiteToml, planFromSite } from './release-plan.mjs';
 
 const cf = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -59,13 +59,23 @@ const need = (f) => {
 /** Build date of a file: its modification time, ISO UTC (the page shows it as "Built"). */
 const built = (p) => fs.statSync(p).mtime.toISOString();
 
+// versions shown by the download page: a program's comes from its `version` in the site file, a pack's from its pack.toml
+const progVersion = {};
+const packVersion = (id) => {
+  try {
+    const t = fs.readFileSync(path.join(simRoot(), 'packs', id, 'pack.toml'), 'utf8');
+    return /^version\s*=\s*"([^"]+)"/m.exec(t)?.[1];
+  } catch { return undefined; }
+};
 // --pack / --program given by hand win over the ones --from-site derives (same served name = the explicit one)
 let packSpecs = opt('--pack');
 let programSpecs = opt('--program');
 for (const site of opt('--from-site')) {
   const siteFile = need(site);
   // paths of the site file are relative to the sim checkout, as site/serve.py reads them
-  const plan = planFromSite(fs.readFileSync(siteFile, 'utf8'), (f) => !!find(f));
+  const siteText = fs.readFileSync(siteFile, 'utf8');
+  for (const d of parseSiteToml(siteText).tables.download || []) if (d.version) progVersion[d.name || path.basename(d.file)] = d.version;
+  const plan = planFromSite(siteText, (f) => !!find(f));
   for (const s of plan.skipped) console.log(`--from-site: ${s}`);
   const haveP = new Set(packSpecs.map((s) => path.basename(s.split('=')[1])));
   const haveG = new Set(programSpecs.map((s) => parseProgramSpec(s).name));
@@ -81,14 +91,22 @@ for (const spec of packSpecs) {
   const name = path.basename(p);
   const key = `xpk/${version}/${name}`;
   uploads.push([p, key, 'application/octet-stream']);
-  man.packs.push({ name, fight, key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), public: /-public\.xpk$/.test(name) });
+  // an audio archive (`<fight>-audio.xpk`, `xivsim-cli pack build packs/<fight>-audio`) is flagged `audio`: the simulator reads it
+  // for the sound of the fight (beside its archive), the pages do not offer it as a fight; never public (its files are the game's own)
+  const audio = /-audio\.xpk$/.test(name);
+  if (audio && /-public\.xpk$/.test(name)) {
+    console.error(`${name}: an audio archive is never public`);
+    process.exit(2);
+  }
+  const pv = packVersion(audio ? `${fight}-audio` : fight);
+  man.packs.push({ name, fight, ...(pv ? { version: pv } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), public: /-public\.xpk$/.test(name), ...(audio ? { audio: true } : {}) });
 }
 for (const spec of programSpecs) {
   const { platform, role, name, label, file } = parseProgramSpec(spec);
   const p = need(file);
   const key = `releases/${version}/${name}`;
   uploads.push([p, key, 'application/octet-stream']);
-  man.programs.push({ name, platform, role, ...(label ? { label } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p) });
+  man.programs.push({ name, platform, role, ...(label ? { label } : {}), ...(progVersion[name] ? { version: progVersion[name] } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p) });
 }
 for (const file of opt('--wasm')) {
   const p = need(file);
