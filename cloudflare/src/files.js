@@ -6,6 +6,7 @@
 //     keys are versioned, never overwritten); with none cached, the request spends its single operation loading it and
 //     answers 503 `warming` (Retry-After 1), the next one is served. The Cache API is a no-op on workers.dev, so the
 //     cache is the isolate's memory.
+//   - browser cache of /files: ETag = SHA-256 of the manifest, 304 / If-Range answered without R2 (see serveFile; docs/tech/site.md).
 // The free Worker plan stops at 100 000 requests a day, so R2 sees at most 100 000 x 31 = 3.1 M class B a month
 // (free: 10 M) and 0 class A (free: 1 M). Details: docs/tech/cloudflare.md section 3.
 
@@ -60,6 +61,9 @@ export function fileLimited(ip, max, now = Date.now()) {
   return ++h.n > max;
 }
 
+/** Does an If-None-Match header list the (strong) tag, or `*`? Weak prefixes are ignored (weak comparison, as for 304). */
+const matches = (header, tag) => !!header && header.split(",").some((t) => t.trim().replace(/^W\//, "") === tag || t.trim() === "*");
+
 const num = (v, d) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 
 /** One `Range` header against a known size: {start,end} (inclusive), "none" (no/unsupported header = whole object) or "bad". */
@@ -88,11 +92,22 @@ export async function serveFile(request, env, name, download) {
   if (m === undefined) return warming(env);
   const hit = findEntry(m, name);
   if (!hit || !env.PRIVATE) return new Response("not found", { status: 404, headers: { "cache-control": "no-store" } });
-  const { key, size } = hit[1];
-  const base = { "content-type": "application/octet-stream", "accept-ranges": "bytes", "cache-control": "private, no-store", "x-content-type-options": "nosniff" };
+  const { key, size, sha256 } = hit[1];
+  // Browser cache only (this code runs AFTER the lock; the Cache API is a no-op on workers.dev, so nothing is stored at the edge).
+  // The manifest's SHA-256 names the bytes (keys are versioned, never overwritten) = a strong ETag, with no R2 read:
+  //   - `?v=<that sha256>` (a client that knows it from /api/site): the URL names the bytes -> `private, max-age=1y, immutable`;
+  //   - otherwise `private, no-cache`: the browser keeps what it read but revalidates (If-None-Match -> 304, no R2 operation).
+  // No valid SHA-256 in the manifest: the old `private, no-store`, no ETag before the read.
+  const tag = typeof sha256 === "string" && /^[0-9a-f]{64}$/.test(sha256) ? `"${sha256}"` : null;
+  const pinned = tag && new URL(request.url).searchParams.get("v") === sha256;
+  const cc = !tag ? "private, no-store" : pinned ? "private, max-age=31536000, immutable" : "private, no-cache";
+  const base = { "content-type": "application/octet-stream", "accept-ranges": "bytes", "cache-control": cc, "x-content-type-options": "nosniff", ...(tag ? { etag: tag } : {}) };
   if (download) base["content-disposition"] = `attachment; filename="${name.replace(/[^A-Za-z0-9._-]/g, "_")}"`;
+  if (tag && matches(request.headers.get("if-none-match"), tag)) return new Response(null, { status: 304, headers: base }); // whatever the Range: the client holds these bytes
   if (request.method === "HEAD") return new Response(null, { status: 200, headers: { ...base, "content-length": String(size) } });
-  const r = parseRange(request.headers.get("range"), size);
+  // If-Range: the range only applies if the validator is still the current one, else the whole (new) file
+  const ifRange = request.headers.get("if-range");
+  const r = ifRange && (!tag || ifRange.trim() !== tag) ? "none" : parseRange(request.headers.get("range"), size);
   if (r === "bad") return new Response(null, { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
   let range;
   if (r !== "none") {
@@ -110,7 +125,7 @@ export async function serveFile(request, env, name, download) {
     return new Response("range not satisfiable", { status: 416, headers: { ...base, "content-range": `bytes */${size}` } });
   }
   if (!obj) return new Response("not found", { status: 404, headers: { "cache-control": "no-store" } });
-  const headers = { ...base, etag: obj.httpEtag };
+  const headers = { ...base, etag: tag ?? obj.httpEtag };
   if (!range) return new Response(obj.body, { status: 200, headers: { ...headers, "content-length": String(size) } });
   return new Response(obj.body, { status: 206, headers: { ...headers, "content-range": `bytes ${range.start}-${range.end}/${size}`, "content-length": String(range.end - range.start + 1) } });
 }

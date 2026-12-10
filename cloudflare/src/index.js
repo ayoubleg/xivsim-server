@@ -11,8 +11,12 @@ import { fflogs, fileRedirect, jsonPrivate, manifest, playReady, publicManifest,
 import { fileLimited, serveFile } from "./files.js";
 import { registryStub, roomStub } from "./placement.js";
 
+import { skinJournal, skinRoute } from "./skinshare.js";
+
 export { Room } from "./room.js";
 export { Registry } from "./registry.js";
+// the appearance cache's index (off unless SKIN_SHARE = "1" and the bindings exist: docs/tech/skin-share.md section 3)
+export { SkinIndex } from "./skinshare_do.js";
 
 const registry = registryStub;
 const isRelay = (path) => path === "/sessions" || path.startsWith("/sessions/");
@@ -96,6 +100,10 @@ async function handle(request, env, url) {
     }
 
     if (isRelay(path)) return relay(request, env, url, ip);
+    // the appearance cache: open to the native program like the relay (the session code is its proof, src/skinshare.js); 404 while off
+    // the register of flags (skinledger.js) is for the site's own users only: behind the login, unlike the rest of /skin/
+    if (path === "/skin/journal") return (await authed(request, env)) ? skinJournal(request, env, url) : new Response("login required", { status: 401, headers: { "cache-control": "no-store" } });
+    if (path.startsWith("/skin/")) return skinRoute(request, env, url, ip);
 
     // --- the lock
     if (path === "/login") {

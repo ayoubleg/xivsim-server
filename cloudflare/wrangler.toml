@@ -30,9 +30,18 @@ class_name = "Room"
 name = "REGISTRY"
 class_name = "Registry"
 
+# Index of the shared appearance files (SQLite Durable Object, docs/tech/skin-share.md section 16). Inert while SKIN_SHARE is "0".
+[[durable_objects.bindings]]
+name = "SKININDEX"
+class_name = "SkinIndex"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Registry"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["SkinIndex"]
 
 # Private bucket: pack archives (.xpk), the simulator's wasm, the programs, and manifest.json. Never public, no r2.dev,
 # no custom domain. The Worker reads everything through this binding (src/files.js): at most ONE R2 read (class B) per
@@ -62,6 +71,9 @@ R2_BUCKET = "xivsim-private"  # signed mode only
 XPK_URL_TTL_S = "1800"        # life of a presigned URL, seconds (60 .. 86400), signed mode only
 COOKIE_DOMAIN = ""            # empty = host-only cookie (works on workers.dev and on a custom domain alike)
 DO_LOCATION_HINT = "weur"     # where the Durable Objects (ROOM, REGISTRY) are first created: best effort, first get() only; "" = default
+SKIN_SHARE = "1"            # "1" = the deposit of shared appearance files (prefix skins/ of the bucket above, no other bucket); needs SKIN_SECRET or COOKIE_SECRET
+SKIN_CAP_B = "1610612736"     # total of the deposited files, 1.5 GiB (the packs keep the rest of the 10 GB)
+SKIN_IDLE_DAYS = "60"         # a deposited file nobody has read for this long is dropped at the next plan (no cron)
 MAX_SESSIONS = "500"
 MAX_PEERS = "16"
 GUEST_FRAME = "262144"

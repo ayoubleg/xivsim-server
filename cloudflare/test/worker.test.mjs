@@ -249,7 +249,10 @@ async function relayAndLimits() {
     r = await req('/files/tea.xpk', { headers: cookie });
     ok(r.status === 503 && r.headers.get('retry-after') === '1' && (await r.json()).error === 'warming', 'files: cold isolate -> 503 warming (its one R2 read loaded the manifest)', String(r.status));
     r = await req('/files/tea.xpk', { headers: cookie });
-    ok(r.status === 200 && (await r.text()) === 'ABCDEFGHIJKLMNOPQR' && r.headers.get('accept-ranges') === 'bytes' && r.headers.get('cache-control') === 'private, no-store' && !!r.headers.get('etag'), 'files: whole pack through the Worker (private, no-store, ETag)', String(r.status));
+    ok(r.status === 200 && (await r.text()) === 'ABCDEFGHIJKLMNOPQR' && r.headers.get('accept-ranges') === 'bytes' && r.headers.get('cache-control') === 'private, no-cache' && r.headers.get('etag') === `"${'cd'.repeat(32)}"`, 'files: whole pack through the Worker (private, no-cache, ETag = manifest SHA-256)', String(r.status));
+    r = await req('/files/tea.xpk', { headers: { ...cookie, 'if-none-match': `"${'cd'.repeat(32)}"`, range: 'bytes=0-3' } });
+    ok(r.status === 304 && r.headers.get('cache-control') === 'private, no-cache', 'files: If-None-Match with the current ETag -> 304 (behind the lock only)');
+    ok((await req('/files/tea.xpk', { headers: { 'if-none-match': `"${'cd'.repeat(32)}"` } })).status === 401, 'files: If-None-Match without a cookie -> 401, never a 304');
     const rg = (h) => req('/files/tea.xpk', { headers: { ...cookie, range: h } });
     r = await rg('bytes=2-5');
     ok(r.status === 206 && r.headers.get('content-range') === 'bytes 2-5/18' && r.headers.get('content-length') === '4' && (await r.text()) === 'CDEF' && !!r.headers.get('etag'), 'files: Range bytes=2-5 -> 206 CDEF + Content-Range + ETag');
@@ -452,6 +455,52 @@ async function budget() {
   ok(lim === 1, 'budget: per-address limit (5 per minute) cuts the sixth');
 }
 
+/** Browser-cache headers of /files with a fake bucket: ETag = manifest SHA-256, 304 and If-Range without any R2 read, `?v=` pins. */
+async function fileCache() {
+  const files = await import('../src/files.js');
+  const sha = 'a1'.repeat(32);
+  const tag = `"${sha}"`;
+  const man = { version: 't2', packs: [{ name: 'p.xpk', key: 'xpk/t2/p.xpk', size: 10, sha256: sha }, { name: 'q.xpk', key: 'xpk/t2/q.xpk', size: 10, sha256: 'zz' }] };
+  const data = { 'manifest.json': Buffer.from(JSON.stringify(man)), 'xpk/t2/p.xpk': Buffer.from('0123456789'), 'xpk/t2/q.xpk': Buffer.from('0123456789') };
+  let gets = 0;
+  const bucket = { get: async (key, opt) => {
+    gets++;
+    const b = data[key];
+    if (!b) return null;
+    const r = opt && opt.range;
+    return { body: r ? b.subarray(r.offset, r.offset + r.length) : b, size: b.length, httpEtag: '"r2"', json: async () => JSON.parse(b.toString()) };
+  } };
+  const env = { PRIVATE: bucket };
+  const get = (u, headers = {}, method = 'GET') => new Request('http://example.test' + u, { method, headers });
+  files.resetManifestCache();
+  await files.serveFile(get('/files/p.xpk'), env, 'p.xpk', false); // warming
+  gets = 0;
+  let r = await files.serveFile(get('/files/p.xpk', { range: 'bytes=2-4' }), env, 'p.xpk', false);
+  ok(r.status === 206 && r.headers.get('etag') === tag && r.headers.get('cache-control') === 'private, no-cache' && (await r.text()) === '234', 'cache: 206 carries the manifest ETag, private, no-cache');
+  ok(!/public|s-maxage/.test(r.headers.get('cache-control')), 'cache: never public, never a shared-cache directive');
+  gets = 0;
+  r = await files.serveFile(get('/files/p.xpk', { 'if-none-match': tag, range: 'bytes=2-4' }), env, 'p.xpk', false);
+  ok(r.status === 304 && gets === 0 && r.headers.get('etag') === tag, 'cache: If-None-Match + Range -> 304, no R2 operation');
+  r = await files.serveFile(get('/files/p.xpk', { 'if-none-match': `W/${tag}, "other"` }), env, 'p.xpk', false);
+  ok(r.status === 304 && gets === 0, 'cache: If-None-Match list with a weak copy -> 304');
+  r = await files.serveFile(get('/files/p.xpk', { 'if-none-match': '"old"', range: 'bytes=2-4' }), env, 'p.xpk', false);
+  ok(r.status === 206 && gets === 1, 'cache: a different ETag -> served normally (one R2 read)');
+  gets = 0;
+  r = await files.serveFile(get('/files/p.xpk', { 'if-none-match': tag }, 'HEAD'), env, 'p.xpk', false);
+  ok(r.status === 304 && gets === 0, 'cache: HEAD + current ETag -> 304');
+  r = await files.serveFile(get('/files/p.xpk', { range: 'bytes=2-4', 'if-range': tag }), env, 'p.xpk', false);
+  ok(r.status === 206 && (await r.text()) === '234', 'cache: If-Range with the current ETag -> the range');
+  r = await files.serveFile(get('/files/p.xpk', { range: 'bytes=2-4', 'if-range': '"old"' }), env, 'p.xpk', false);
+  ok(r.status === 200 && (await r.text()) === '0123456789', 'cache: If-Range with an old ETag -> the whole current file');
+  r = await files.serveFile(get('/files/p.xpk?v=' + sha, { range: 'bytes=0-1' }), env, 'p.xpk', false);
+  ok(r.headers.get('cache-control') === 'private, max-age=31536000, immutable', 'cache: ?v=<current sha256> -> private, immutable');
+  r = await files.serveFile(get('/files/p.xpk?v=' + 'b2'.repeat(32), { range: 'bytes=0-1' }), env, 'p.xpk', false);
+  ok(r.headers.get('cache-control') === 'private, no-cache', 'cache: ?v= of another version -> not immutable');
+  gets = 0;
+  r = await files.serveFile(get('/files/q.xpk', { 'if-none-match': '"zz"', range: 'bytes=0-1' }), env, 'q.xpk', false);
+  ok(r.status === 206 && r.headers.get('cache-control') === 'private, no-store' && gets === 1 && r.headers.get('etag') === '"r2"', 'cache: no valid SHA-256 in the manifest -> old behaviour (no-store, R2 ETag, no 304)');
+}
+
 /** Signed mode (XPK_SIGNED_URLS=1): the old presigned URLs, needing the R2 secrets. */
 async function signedMode() {
   const port = 18793;
@@ -515,6 +564,7 @@ try {
   if (st.status !== 0) throw new Error('stage failed: ' + st.stderr);
   await sigv4();
   await budget();
+  await fileCache();
   await relayAndLimits();
   await caps();
   await closed();
