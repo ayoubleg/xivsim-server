@@ -34,9 +34,11 @@ test('public output isolates the wasm and logic from private data and deployment
   write('web/pkg/xivsim_bg.wasm.gz', module);
   write('static/config.json', '{}');
   write('packs/index.json', '{"packs":["tea","dsr"]}');
+  write('site/data/index.json', '{"fights":[{"id":"tea","version":"1"},{"id":"dsr","version":"1"}]}');
+  for (const id of ['tea', 'dsr']) write('site/data/' + id + '.json', '{"version":"1"}');
   for (const id of ['common', 'tea', 'dsr']) {
     write('packs/' + id + '/pack.toml', 'version = "1"');
-    write('packs/' + id + '/manifest.json', '{"version":"1","files":[{"path":"game/index.toml"}]}');
+    write('packs/' + id + '/manifest.json', '{"version":"1","files":[{"path":"game/index.toml"},{"path":"manifest.json"}]}');
   }
   for (const f of ['packs/chara_8.0/pack.toml', 'packs/tea/game/index.toml', 'packs/tea/players/notes', 'site/data/lobby/tea-full-room.jpg']) write(f, 'private');
   const result = run('--public');
@@ -47,6 +49,12 @@ test('public output isolates the wasm and logic from private data and deployment
     assert.throws(() => publicFile(f), { code: 'ENOENT' });
   }
   assert.equal(read('previous.html'), 'previous publication');
+  write('site/data/tea.json', '{"version":"0"}');
+  assert.equal(run('--public').status, 2);
+  write('site/data/tea.json', '{"version":"1"}');
+  write('packs/tea/manifest.json', '{"version":"1","files":[{"path":"pack.toml","size":13,"sha256":"stale"}]}');
+  assert.equal(run('--public').status, 2);
+  write('packs/tea/manifest.json', '{"version":"1","files":[]}');
   write('web/pkg/xivsim_bg.wasm.gz', gzipSync(Buffer.from('invalid')));
   assert.equal(run('--public').status, 2);
   assert.deepEqual(publicFile('play/pkg/xivsim_bg.wasm.gz'), module);

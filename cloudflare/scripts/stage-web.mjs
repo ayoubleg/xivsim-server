@@ -14,6 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { simRoot, siteRoot } from './roots.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -114,7 +115,8 @@ function prepare(to, contents) {
   if (/^packs\/[^/]+\/manifest\.json$/.test(to)) {
     const m = JSON.parse(contents.toString('utf8'));
     if (Array.isArray(m.files)) {
-      m.files = m.files.filter((f) => isPublic(f.path));
+      // Re-running the CLI can list the previous manifest. The simulator also skips this entry.
+      m.files = m.files.filter((f) => f.path !== 'manifest.json' && isPublic(f.path));
       return Buffer.from(JSON.stringify(m));
     }
   }
@@ -150,11 +152,28 @@ for (const [from, to] of plan) {
   }
 }
 if (publicSite) {
+  const index = JSON.parse(prepared.get('data/index.json') || '{}');
   for (const id of ['common', 'tea', 'dsr']) {
     const prefix = 'packs/' + id + '/';
     const meta = prepared.get(prefix + 'manifest.json');
     const version = prepared.get(prefix + 'pack.toml')?.toString().match(/^version\s*=\s*"([^"]+)"/m)?.[1];
-    if (!meta || !version || JSON.parse(meta).version !== version) bad.push(prefix + 'missing or stale manifest');
+    const manifest = meta && JSON.parse(meta);
+    if (!version || manifest?.version !== version || !Array.isArray(manifest.files)) {
+      bad.push(prefix + 'missing or stale manifest');
+      continue;
+    }
+    for (const f of manifest.files) {
+      const content = prepared.get(prefix + f.path);
+      if (!content || content.length !== f.size || createHash('sha256').update(content).digest('hex') !== f.sha256) {
+        bad.push(prefix + f.path + ' differs from the pack manifest');
+      }
+    }
+    if (id !== 'common') {
+      const guide = JSON.parse(prepared.get('data/' + id + '.json') || '{}');
+      if (guide.version !== version || index.fights?.find(f => f.id === id)?.version !== version) {
+        bad.push('rebuild site data for ' + id + ' ' + version);
+      }
+    }
   }
 }
 if (bad.length) {
