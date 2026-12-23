@@ -2,6 +2,7 @@ node_modules/
 .wrangler/
 public/
 public-site/
+shared-site/
 .dev.vars
 *.log
 .private-uploaded.json

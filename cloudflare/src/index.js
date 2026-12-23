@@ -11,6 +11,7 @@ import { fflogs, fileRedirect, jsonPrivate, manifest, playReady, publicManifest,
 import { fileLimited, serveFile } from "./files.js";
 import { checkUpdate } from "./updates.js";
 import releases from "./public-releases.json" with { type: "json" };
+import { githubWasm } from "./github-wasm.js";
 import { registryStub, roomStub } from "./placement.js";
 
 import { skinJournal, skinRoute } from "./skinshare.js";
@@ -97,6 +98,7 @@ async function handle(request, env, url) {
 
     // --- fail closed: no password secret, nothing but the login page
     const isPublic = env.SITE_PROFILE === "public";
+    const shared = env.SITE_PROFILE === "shared";
     if (!isPublic && !configured(env)) {
       if (path === "/login" && request.method === "GET") return html(loginPage("/", "closed"), 503);
       if (isRelay(path)) return refuse(503, "site_locked");
@@ -106,12 +108,27 @@ async function handle(request, env, url) {
     // Exact match. No R2, session, or private download fields in this response.
     if (path === "/api/check-update") return checkUpdate(request, url);
     if (isRelay(path)) return relay(request, env, url, ip);
+    // Both views of the shared site use the same JS and the same GitHub release.
+    // Handle every player resource before the private release manifest or the bucket.
+    if (shared && (path === "/play" || path.startsWith("/play/"))) {
+      if (!["GET", "HEAD"].includes(request.method)) return text("method", 405);
+      if (path === "/play") return redirect("/play/" + url.search);
+      if (path === "/play/pkg/xivsim_bg.wasm") return githubWasm(request, env, request.method === "HEAD");
+      if (path === "/play/pkg/xivsim_bg.wasm.gz") return text("not found", 404);
+      if (path === "/play/" || path === "/play/index.html") {
+        const probe = await githubWasm(request, env, true);
+        if (!probe.ok) return html(comingSoonPage(), probe.status);
+      }
+      return staticAsset(request, env, url);
+    }
     // Keep this branch independent of the private gate, manifest, storage and signing services.
-    if (isPublic) {
+    const accountRoute = path === "/login" || path === "/logout";
+    const visitor = shared && !accountRoute && !(await authed(request, env));
+    if (isPublic || visitor) {
       if (path.startsWith("/skin/") && path !== "/skin/journal") return skinRoute(request, env, url, ip);
       if (request.method === "POST" && path === "/api/fflogs") return logs(request, env, url, ip);
       if (!["GET", "HEAD"].includes(request.method)) return text("method", 405);
-      if (path === "/api/site") return jsonPrivate({ profile: "public", play: true, programs: [], packs: [], releases, fflogs_server_key: false });
+      if (path === "/api/site") return jsonPrivate({ profile: "public", login: shared, play: true, programs: [], packs: [], releases, fflogs_server_key: false });
       if (path === "/manifest.json" || /^\/(?:api|files|skin|login|logout)(?:\/|$)/.test(path)) return text("not found", 404);
       if (path === "/play") return redirect("/play/" + url.search);
       if (path === "/play/pkg/xivsim_bg.wasm") {
@@ -161,7 +178,9 @@ async function handle(request, env, url) {
     }
     if (path === "/logout" && request.method === "POST") {
       if (!sameOrigin(request, url)) return text("cross-site request refused", 403);
-      return redirect("/login", { "set-cookie": setCookie(env, url, "", 0) });
+      if (tooLarge(request, 4096)) return text("too large", 413);
+      const next = shared ? safeNext(new URLSearchParams(await request.text()).get("next") || "/") : "/login";
+      return redirect(next, { "set-cookie": setCookie(env, url, "", 0) });
     }
     if (!(await authed(request, env))) {
       if (wantsPage(request, path)) return redirect("/login?next=" + encodeURIComponent(safeNext(path + url.search)));

@@ -33,4 +33,4 @@ DO_LOCATION_HINT = "weur"
 RATE_FFLOGS_PER_MIN = "60"
 # Per-session SQLite cache. A separate SKIN_SECRET is required to enable transfers.
 SKIN_SHARE = "1"
-SKIN_CAP_B = "134217728"
+SKIN_SESSION_CAP_B = "134217728"

@@ -22,12 +22,14 @@ const KIND_MAX = { tex: 8 << 20, mdl: 8 << 20, sklb: 2 << 20, pap: 2 << 20, cmp:
 export const kindMax = (k) => KIND_MAX[k] ?? 1 << 20;
 export const HASH_RE = /^[0-9a-f]{64}$/;
 
+export const sessionCache = env => env.SITE_PROFILE === "public" || env.SITE_PROFILE === "shared";
+
 export function skinLimits(env = {}) {
   const n = (k, d) => (env[k] !== undefined && env[k] !== "" && Number.isFinite(Number(env[k])) ? Number(env[k]) : d);
   return {
-    sessionCache: env.SITE_PROFILE === "public",
-    requireDemand: env.SITE_PROFILE === "public" || env.SKIN_REQUIRE_DEMAND === "1",
-    cap: n("SKIN_CAP_B", 2 * 1024 ** 3),
+    sessionCache: sessionCache(env),
+    requireDemand: sessionCache(env) || env.SKIN_REQUIRE_DEMAND === "1",
+    cap: sessionCache(env) ? n("SKIN_SESSION_CAP_B", 128 << 20) : n("SKIN_CAP_B", 2 * 1024 ** 3),
     maxFile: n("SKIN_MAX_FILE_B", 8 << 20),
     maxFiles: n("SKIN_MAX_FILES", 400),
     maxAppearance: n("SKIN_MAX_APPEARANCE_B", 64 << 20),

@@ -24,11 +24,12 @@ function fixture(t) {
     encoding: 'utf8',
   });
   const read = (name) => fs.readFileSync(path.join(root, 'public', name), 'utf8');
-  return { write, run, read, publicFile: name => fs.readFileSync(path.join(root, 'public-site', name)) };
+  return { write, run, read, publicFile: name => fs.readFileSync(path.join(root, 'public-site', name)),
+    sharedFile: name => fs.readFileSync(path.join(root, 'shared-site', name)) };
 }
 
 test('public output isolates the wasm and logic from private data and deployment', t => {
-  const { write, run, read, publicFile } = fixture(t);
+  const { write, run, read, publicFile, sharedFile } = fixture(t);
   for (const f of ['index.html', 'xpkstore.js', 'library.js', 'creator.js', 'creator-preview.js', 'local-worker.js', 'library.css', 'pkg/xivsim.js', 'favicon.svg']) write('web/' + f, '');
   const module = gzipSync(Buffer.from('0061736d01000000', 'hex'));
   write('web/pkg/xivsim_bg.wasm.gz', module);
@@ -49,6 +50,12 @@ test('public output isolates the wasm and logic from private data and deployment
     assert.throws(() => publicFile(f), { code: 'ENOENT' });
   }
   assert.equal(read('previous.html'), 'previous publication');
+  write('web/index.html', '"./pkg/xivsim.js" "./pkg/xivsim_bg.wasm"');
+  for (const file of ['local-worker.js', 'creator-preview.js']) write('web/' + file, '"./pkg/xivsim.js"');
+  const shared = run('--shared', '--version', 'v0.1.29');
+  assert.equal(shared.status, 0, shared.stderr);
+  assert.equal(JSON.parse(sharedFile('play/pkg/wasm-release.json')).size, module.length);
+  assert.throws(() => sharedFile('play/pkg/xivsim_bg.wasm.gz'), { code: 'ENOENT' });
   write('site/data/tea.json', '{"version":"0"}');
   assert.equal(run('--public').status, 2);
   write('site/data/tea.json', '{"version":"1"}');

@@ -1,6 +1,23 @@
 # Cloudflare : relais, site web et fichiers privés
 
-## Variante publique
+## Site commun
+
+Le Worker `xivsim` sert les pages publiques et propose la connexion en haut à droite.
+Les visiteurs voient les liens GitHub Releases. Le cookie du site active le catalogue privé
+et les téléchargements R2. La déconnexion rétablit la vue publique.
+
+Dans `cloudflare/`, lancer `npm run stage:shared`, puis `npm run check:shared`. La prévisualisation
+locale se lance avec `npm run dev:shared` et requiert un `SITE_PASSWORD` local. La commande
+`npm run deploy:shared` cible le Worker existant. Les trois commandes Wrangler utilisent
+`wrangler.toml`, le dossier `shared-site/` et `SITE_PROFILE=shared`.
+
+Le bouton Jouer dépend du fichier `xivsim_bg.wasm.gz` de la release GitHub du simulateur,
+pour tous les visiteurs. Le module compilé sert à générer la taille et le SHA-256 dans
+`play/pkg/wasm-release.json`. Il reste hors du dossier déployé. Le Worker vérifie les octets
+reçus de GitHub et répond 404 tant que la release manque. Le partage d’apparences emploie
+un cache SQLite par session, y compris pour les clients natifs.
+
+## Variante publique indépendante
 
 Le Worker `xivsim-public` utilise `wrangler.public.toml` et le dossier `public-site/`. Il ne possède aucune
 liaison R2. Le site et les sessions sont accessibles sans mot de passe. Le partage d’apparences nécessite un

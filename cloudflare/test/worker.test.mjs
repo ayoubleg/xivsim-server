@@ -550,6 +550,38 @@ async function signedMode() {
   }
 }
 
+async function sharedSite() {
+  const port = 18797;
+  fs.writeFileSync(path.join(cf, '.dev.vars'), DEV_VARS);
+  fs.cpSync(path.join(cf, 'public'), path.join(cf, 'shared-site'), { recursive: true });
+  const p = dev(port, { SITE_PROFILE: 'shared' }, ['--assets', './shared-site']);
+  try {
+    await up(port);
+    const req = (url, opts) => fetch(base(port) + url, { redirect: 'manual', ...opts });
+    const guest = await (await req('/api/site')).json();
+    ok(guest.profile === 'public' && guest.login && guest.releases.sim && !guest.programs.length && !guest.packs.length, 'shared: GitHub catalog and login link');
+    ok((await req('/')).ok && (await req('/login')).ok, 'shared: homepage and login are public');
+    for (const url of ['/files/tea.xpk', '/manifest.json', '/api/xpk-url/tea.xpk', '/skin/journal']) {
+      ok((await req(url)).status === 404, 'shared: guest cannot read ' + url);
+    }
+    const login = await req('/login', { method: 'POST', body: 'password=' + PASSWORD + '&next=%2Fdownload.html' });
+    const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
+    ok(login.status === 303 && login.headers.get('location') === '/download.html', 'shared: login returns to downloads');
+    const info = await (await req('/api/site', { headers })).json();
+    ok(info.profile === 'private' && info.packs[0]?.url === '/files/tea.xpk', 'shared: private catalog after login');
+    ok(await (await req('/files/tea.xpk', { headers })).text() === 'ABCDEFGHIJKLMNOPQR', 'shared: authenticated archive');
+    // The test bucket has a working WASM. Missing GitHub metadata must still be a 404 for both views.
+    for (const auth of [{}, {headers}]) {
+      ok((await req('/play/pkg/xivsim_bg.wasm', auth)).status === 404, 'shared: never use the bucket for WASM');
+      const play = await req('/play/', auth);
+      ok(play.status === 404 && (await play.text()).includes('play-coming-soon'), 'shared: unavailable GitHub build');
+    }
+    const logout = await req('/logout', { method: 'POST', headers, body: 'next=%2Fdownload.html' });
+    ok(logout.status === 303 && logout.headers.get('location') === '/download.html' && logout.headers.get('set-cookie').includes('Max-Age=0'), 'shared: logout clears the cookie');
+    ok((await req('/files/tea.xpk')).status === 404, 'shared: private files stay gated after a private read');
+  } finally { stop(p); }
+}
+
 async function publicSite() {
   const port = 18796;
   const dir = path.join(cf, 'public-site');
@@ -659,6 +691,7 @@ try {
   await caps();
   await closed();
   await signedMode();
+  await sharedSite();
   await publicSite();
 } catch (e) {
   console.error(e);

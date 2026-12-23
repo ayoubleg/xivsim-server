@@ -16,7 +16,7 @@
 // Private profile: a plan = 1 Worker request + 2-3 Durable Object requests (session proof, index, deletions); a PUT = 1 Worker
 // request + 1 R2 write (class A) + 1 R2 read of 8 bytes (class B) + 1 index call; a GET = 1 Worker request + 1 R2 read (class B).
 import { CODE_RE } from "./util.js";
-import { HASH_RE, KINDS, kindMax, skinLimits } from "./skinindex.js";
+import { HASH_RE, KINDS, kindMax, skinLimits, sessionCache as isPublic } from "./skinindex.js";
 import { registryStub, roomStub, stub } from "./placement.js";
 import { hostedLookup, readHosted } from "./skinpacks.js";
 import { hostileMagic } from "./skinledger.js";
@@ -26,10 +26,9 @@ export { KINDS, skinLimits };
 // Where the deposited files live: the binding SKINS (a bucket of their own) if there is one, otherwise the EXISTING private bucket
 // under the prefix `skins/` (the owner's decision: no new bucket). The keys are `skins/<sha256>`; no pack key ever starts so.
 export const SKIN_PREFIX = "skins/";
-const isPublic = env => env.SITE_PROFILE === "public";
 const bucketOf = (env) => isPublic(env) ? null : env.SKINS || env.PRIVATE;
 export const skinOn = (env) => !!(env && env.SKIN_SHARE === "1" && (isPublic(env) || bucketOf(env)) && env.SKININDEX && secretOf(env));
-const secretOf = (env) => env.SKIN_SECRET || (!isPublic(env) && env.COOKIE_SECRET) || "";
+const secretOf = (env) => env.SKIN_SECRET || (env.SITE_PROFILE !== "public" && env.COOKIE_SECRET) || "";
 const indexStub = (env) => env.sessionIndex || stub(env, env.SKININDEX, "main");
 // Only bind a public cache after a live-session proof, signed grant or signed read token.
 function scoped(env, code) {

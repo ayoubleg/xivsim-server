@@ -18,14 +18,18 @@ import { createHash } from 'node:crypto';
 import { simRoot, siteRoot } from './roots.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const publicSite = process.argv.includes('--public');
+const shared = process.argv.includes('--shared');
+const publicSite = shared || process.argv.includes('--public');
 const withPlay = publicSite || process.argv.includes('--with-play');
 const root = withPlay ? simRoot() : null; // web/, packs/ (XIVSIM_ROOT), only read with --with-play
 const site = siteRoot(); // public/, data/ (XIVSIM_SITE_ROOT)
-const out = path.join(here, '..', publicSite ? 'public-site' : 'public');
+const out = path.join(here, '..', shared ? 'shared-site' : publicSite ? 'public-site' : 'public');
 const check = process.argv.includes('--check');
 const tagAt = process.argv.indexOf('--version');
-const version = tagAt === -1 ? '' : process.argv[tagAt + 1];
+const version = tagAt === -1
+  ? (shared ? 'v' + JSON.parse(fs.readFileSync(path.join(here, '../src/changelog.json'), 'utf8'))[0].version : '')
+  : process.argv[tagAt + 1];
+if (shared && !/^v\d+\.\d+\.\d+$/.test(version)) throw Error('Expected a versioned GitHub release');
 if (tagAt !== -1 && (!version || !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(version))) throw Error('Invalid --version');
 const MAX = 25 * 1024 * 1024;
 const privateMarker = /private-plugin|tea_fr_|private extension block/i;
@@ -146,6 +150,15 @@ for (const [from, to] of plan) {
     if (privateMarker.test(scan.toString('latin1')) || privateMarker.test(scan.toString('utf16le')) ||
         privateMarker.test(scan.toString('utf16le', 1))) {
       bad.push(`${to} (private extension marker)`);
+    }
+    if (shared && module) {
+      // Only publish the version and checksum. Both views load the exact build from GitHub.
+      const release = Buffer.from(JSON.stringify({
+        version, size: contents.length, sha256: createHash('sha256').update(contents).digest('hex'),
+      }));
+      prepared.set('play/pkg/wasm-release.json', release);
+      bytes += release.length;
+      continue;
     }
     prepared.set(to, contents);
     bytes += contents.length;
