@@ -26,8 +26,10 @@ par défaut. Chaque session publique dispose d’un cache SQLite de 128 Mio, eff
 Les deux profils attendent qu’un autre joueur de la session signale une empreinte manquante avant d’autoriser
 son dépôt. Sur le profil privé, les fichiers déjà en cache restent disponibles.
 
-Les liens de téléchargement sont regroupés dans `src/public-releases.json`. Ils pointent vers les pages
-Releases jusqu’à la publication des fichiers. Les remplacer par les URL des versions voulues une fois disponibles.
+Les liens de téléchargement des deux vues publiques sont définis dans `src/public-releases.json`.
+Les boutons utilisent le tag et le nom du fichier pour télécharger directement depuis GitHub.
+Les liens secondaires ouvrent la page de chaque version. Vérifier les fichiers publiés avant
+de passer `pending` à `false` pour retirer le message signalant les liens provisoires.
 
 Depuis `cloudflare/`, après avoir généré les données du site, le module web compressé et les manifestes des packs,
 exécuter `npm run stage:public`, puis `npm run check:public` pour vérifier la préparation sans publier.

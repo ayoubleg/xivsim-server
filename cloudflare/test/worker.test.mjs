@@ -560,6 +560,9 @@ async function sharedSite() {
     const req = (url, opts) => fetch(base(port) + url, { redirect: 'manual', ...opts });
     const guest = await (await req('/api/site')).json();
     ok(guest.profile === 'public' && guest.login && guest.releases.sim && !guest.programs.length && !guest.packs.length, 'shared: GitHub catalog and login link');
+    ok(guest.releases.programs.some(p => p.platform === 'windows' && p.name === 'xivsim.exe') &&
+       guest.releases.combatPacks.every(p => p.name === p.fight + '-public.xpk') &&
+       ['sim', 'extract'].every(k => /^v\d+\.\d+\.\d+/.test(guest.releases.tags[k])), 'shared: versioned programs and public packs only');
     ok((await req('/')).ok && (await req('/login')).ok, 'shared: homepage and login are public');
     for (const url of ['/files/tea.xpk', '/manifest.json', '/api/xpk-url/tea.xpk', '/skin/journal']) {
       ok((await req(url)).status === 404, 'shared: guest cannot read ' + url);

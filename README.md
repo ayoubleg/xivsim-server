@@ -20,8 +20,8 @@ and SHA-256 alongside the JS and excludes the WASM from the upload.
 ## Standalone public website
 
 The separate `xivsim-public` Worker has its own relay and static assets. It uses no R2 bucket or shared password.
-The download buttons read `cloudflare/src/public-releases.json`. They open the GitHub Releases pages until individual
-assets are published.
+Both public views use `cloudflare/src/public-releases.json`. Its tags and asset names determine the direct
+download URLs and release pages. Verify the files on GitHub before changing `pending` to `false`.
 
 Set a separate `SKIN_SECRET` for the public Worker to enable appearance sharing. Without it, sessions use
 default characters. Each session has a 128 MiB SQLite cache that expires after one hour without a plan request.

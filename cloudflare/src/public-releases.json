@@ -1,5 +1,27 @@
 {
   "sim": "https://github.com/ayoubleg/xivsim/releases",
   "packs": "https://github.com/ayoubleg/xivsim/releases",
-  "extract": "https://github.com/ayoubleg/xivsim-extract/releases"
+  "extract": "https://github.com/ayoubleg/xivsim-extract/releases",
+  "pending": true,
+  "tags": { "sim": "v0.1.29", "extract": "v0.1.0" },
+  "programs": [
+    { "role": "sim", "platform": "windows", "name": "xivsim.exe" },
+    { "role": "sim", "platform": "macos", "name": "xivsim-macos-arm64" },
+    { "role": "sim", "platform": "macos", "name": "xivsim-macos-intel" },
+    { "role": "sim", "platform": "linux", "name": "xivsim" },
+    { "role": "plugin", "platform": "windows", "name": "lemegeton.xivplugin.dll" },
+    { "role": "plugin", "platform": "linux", "name": "lemegeton.xivplugin.so" },
+    { "role": "extract", "platform": "windows", "name": "xivsim-extract-gui.exe" },
+    { "role": "extract", "platform": "windows", "name": "xivsim-extract.exe" },
+    { "role": "extract", "platform": "macos", "name": "xivsim-extract-gui-macos-arm64" },
+    { "role": "extract", "platform": "macos", "name": "xivsim-extract-macos-arm64" },
+    { "role": "extract", "platform": "macos", "name": "xivsim-extract-gui-macos-intel" },
+    { "role": "extract", "platform": "macos", "name": "xivsim-extract-macos-intel" },
+    { "role": "extract", "platform": "linux", "name": "xivsim-extract-gui-linux" },
+    { "role": "extract", "platform": "linux", "name": "xivsim-extract-linux" }
+  ],
+  "combatPacks": [
+    { "fight": "tea", "version": "0.1.14", "name": "tea-public.xpk" },
+    { "fight": "dsr", "version": "0.1.21", "name": "dsr-public.xpk" }
+  ]
 }
