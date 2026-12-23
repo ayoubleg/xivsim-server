@@ -554,6 +554,8 @@ async function sharedSite() {
   const port = 18797;
   fs.writeFileSync(path.join(cf, '.dev.vars'), DEV_VARS);
   fs.cpSync(path.join(cf, 'public'), path.join(cf, 'shared-site'), { recursive: true });
+  fs.mkdirSync(path.join(cf, 'shared-site/play'), { recursive: true });
+  fs.writeFileSync(path.join(cf, 'shared-site/play/index.html'), 'private player ready');
   const p = dev(port, { SITE_PROFILE: 'shared' }, ['--assets', './shared-site']);
   try {
     await up(port);
@@ -570,18 +572,22 @@ async function sharedSite() {
     const login = await req('/login', { method: 'POST', body: 'password=' + PASSWORD + '&next=%2Fdownload.html' });
     const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
     ok(login.status === 303 && login.headers.get('location') === '/download.html', 'shared: login returns to downloads');
+    const module = await req('/play/pkg/xivsim_bg.wasm', {headers});
+    ok(module.ok && (await module.text()) === '\0asm-stand-in', 'shared: cold authenticated Play reads R2 without GitHub');
+    ok(module.headers.get('cache-control').includes('no-store') && /cookie/i.test(module.headers.get('vary')), 'shared: private WASM cannot outlive logout');
+    const page = await req('/play/', {headers});
+    ok(page.ok && (await page.text()).includes('private player ready'), 'shared: R2 player is available while GitHub is down');
     const info = await (await req('/api/site', { headers })).json();
     ok(info.profile === 'private' && info.packs[0]?.url === '/files/tea.xpk', 'shared: private catalog after login');
     ok(await (await req('/files/tea.xpk', { headers })).text() === 'ABCDEFGHIJKLMNOPQR', 'shared: authenticated archive');
-    // The test bucket has a working WASM. Missing GitHub metadata must still be a 404 for both views.
-    for (const auth of [{}, {headers}]) {
-      ok((await req('/play/pkg/xivsim_bg.wasm', auth)).status === 404, 'shared: never use the bucket for WASM');
-      const play = await req('/play/', auth);
-      ok(play.status === 404 && (await play.text()).includes('play-coming-soon'), 'shared: unavailable GitHub build');
-    }
+    // Even a warm private manifest must not leak into guest Play.
+    ok((await req('/play/pkg/xivsim_bg.wasm')).status === 404, 'shared: no R2 fallback for guests');
+    const play = await req('/play/');
+    ok(play.status === 404 && (await play.text()).includes('play-coming-soon'), 'shared: unavailable GitHub build');
     const logout = await req('/logout', { method: 'POST', headers, body: 'next=%2Fdownload.html' });
     ok(logout.status === 303 && logout.headers.get('location') === '/download.html' && logout.headers.get('set-cookie').includes('Max-Age=0'), 'shared: logout clears the cookie');
     ok((await req('/files/tea.xpk')).status === 404, 'shared: private files stay gated after a private read');
+    ok((await req('/play/pkg/xivsim_bg.wasm', {method:'HEAD'})).status === 404, 'shared: logout restores the GitHub player');
   } finally { stop(p); }
 }
 

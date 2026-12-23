@@ -106,13 +106,14 @@ export async function wasmFile(request, env) {
   // The key is versioned and never overwritten, so the manifest's SHA-256 names these bytes: a client that holds them
   // (If-None-Match, after its hour of max-age) gets a 304 without any R2 operation.
   const tag = typeof w.sha256 === "string" && /^[0-9a-f]{64}$/.test(w.sha256) ? `"${w.sha256}"` : null;
-  const cc = "private, max-age=3600";
+  const cc = env.SITE_PROFILE === "shared" ? "private, no-store" : "private, max-age=3600";
+  const vary = "Cookie, Accept-Encoding";
   if (tag && (request.headers.get("if-none-match") || "").split(",").some((t) => t.trim().replace(/^W\//, "") === tag)) {
-    return new Response(null, { status: 304, headers: { "cache-control": cc, etag: tag } });
+    return new Response(null, { status: 304, headers: { "cache-control": cc, vary, etag: tag } });
   }
   const obj = await env.PRIVATE.get(w.key);
   if (!obj) return new Response("not found", { status: 404 });
-  const headers = new Headers({ "content-type": "application/wasm", "cache-control": cc, etag: tag ?? obj.httpEtag });
+  const headers = new Headers({ "content-type": "application/wasm", "cache-control": cc, vary, etag: tag ?? obj.httpEtag });
   const head = request.method === "HEAD";
   if (!w.gzip) return new Response(head ? null : obj.body, { headers });
   if (/gzip/.test(request.headers.get("accept-encoding") || "")) {

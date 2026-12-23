@@ -13,8 +13,9 @@ The private profile uses `cloudflare/wrangler.toml`. Keep secrets in Wrangler.
 Run `npm run stage:shared` and `npm run check:shared` in `cloudflare/` after preparing the site and web build.
 Use `npm run dev:shared` with a local `SITE_PASSWORD` to preview both views. The deployment command
 `npm run deploy:shared` targets the existing `xivsim` Worker. Guests see GitHub Releases. Signing in
-enables the private R2 catalog. Both views use the same session cache and the GitHub release asset
-`xivsim_bg.wasm.gz` for Play. Missing releases return 404. The staging step records the compressed size
+enables the private R2 catalog and loads Play from R2 even if GitHub is offline. Guests load
+`xivsim_bg.wasm.gz` from GitHub Releases. Missing releases return 404 for guests. Check that the
+two builds have identical `xivsim.js` bindings before deployment. Staging records the compressed size
 and SHA-256 alongside the JS and excludes the WASM from the upload.
 
 ## Standalone public website

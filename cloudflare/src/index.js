@@ -108,9 +108,11 @@ async function handle(request, env, url) {
     // Exact match. No R2, session, or private download fields in this response.
     if (path === "/api/check-update") return checkUpdate(request, url);
     if (isRelay(path)) return relay(request, env, url, ip);
-    // Both views of the shared site use the same JS and the same GitHub release.
-    // Handle every player resource before the private release manifest or the bucket.
-    if (shared && (path === "/play" || path.startsWith("/play/"))) {
+    const accountRoute = path === "/login" || path === "/logout";
+    const visitor = shared && !accountRoute && !(await authed(request, env));
+    // Guest Play must never fall back to the private manifest, even when GitHub is down.
+    // Signed-in requests use the regular R2 player below, including its readiness check.
+    if (visitor && (path === "/play" || path.startsWith("/play/"))) {
       if (!["GET", "HEAD"].includes(request.method)) return text("method", 405);
       if (path === "/play") return redirect("/play/" + url.search);
       if (path === "/play/pkg/xivsim_bg.wasm") return githubWasm(request, env, request.method === "HEAD");
@@ -122,8 +124,6 @@ async function handle(request, env, url) {
       return staticAsset(request, env, url);
     }
     // Keep this branch independent of the private gate, manifest, storage and signing services.
-    const accountRoute = path === "/login" || path === "/logout";
-    const visitor = shared && !accountRoute && !(await authed(request, env));
     if (isPublic || visitor) {
       if (path.startsWith("/skin/") && path !== "/skin/journal") return skinRoute(request, env, url, ip);
       if (request.method === "POST" && path === "/api/fflogs") return logs(request, env, url, ip);
@@ -215,7 +215,11 @@ async function handle(request, env, url) {
       return serveFile(request, env, name, url.searchParams.get("dl") === "1");
     }
     if (path === "/play") return redirect("/play/" + url.search);
-    if (path === "/play/pkg/xivsim_bg.wasm") return wasmFile(request, env); // no manifest refresh here: one R2 read at most
+    if (path === "/play/pkg/xivsim_bg.wasm") {
+      // The module request may hit a different isolate from the HTML request.
+      if (shared) await manifest(env);
+      return wasmFile(request, env);
+    }
     if (path.startsWith("/play/")) {
       const ready = playReady(await manifest(env));
       if (!ready) return path === "/play/" || path === "/play/index.html" ? html(comingSoonPage()) : text("not found", 404);

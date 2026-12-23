@@ -4,10 +4,10 @@
     "changes": [
       {
         "id": "simulator",
-        "fr": "En multijoueur, les skins convertis partagent d’abord la liste des fichiers et leurs empreintes. Seuls les fichiers manquants demandés par un autre joueur sont ensuite envoyés.",
-        "en": "In multiplayer, converted skins share file names and hashes first. Files are sent only when another player requests something missing.",
-        "de": "Im Mehrspielermodus werden für konvertierte Skins zuerst Dateinamen und Prüfsummen geteilt. Fehlende Dateien werden erst auf Anfrage eines anderen Spielers gesendet.",
-        "ja": "マルチプレイでは、変換済みスキンのファイル名とハッシュ値を先に共有します。他のプレイヤーから要求された不足ファイルだけを送信します。"
+        "fr": "Le serveur public est sélectionné par défaut. En multijoueur, les apparences converties partagent d’abord les noms des fichiers et leurs empreintes. Seuls les fichiers manquants demandés par un autre joueur sont ensuite envoyés.",
+        "en": "The public relay is selected by default. In multiplayer, converted appearances share file names and hashes first. Files are sent only when another player requests something missing.",
+        "de": "Der öffentliche Server ist voreingestellt. Im Mehrspielermodus werden für konvertierte Skins zuerst Dateinamen und Prüfsummen geteilt. Fehlende Dateien werden erst auf Anfrage eines anderen Spielers gesendet.",
+        "ja": "公開サーバーが初期設定になりました。マルチプレイでは、変換済みスキンのファイル名とハッシュ値を先に共有します。他のプレイヤーから要求された不足ファイルだけを送信します。"
       }
     ]
   },

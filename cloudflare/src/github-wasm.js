@@ -23,7 +23,7 @@ export async function githubWasm(request, env, head, get = fetch) {
       await upstream.body?.cancel();
       return fail(502);
     }
-    const headers = new Headers({ "content-type": "application/wasm", "cache-control": "no-cache", vary: "Accept-Encoding" });
+    const headers = new Headers({ "content-type": "application/wasm", "cache-control": "no-cache", vary: "Cookie, Accept-Encoding" });
     if (head) return new Response(null, { headers });
     const bytes = await upstream.arrayBuffer();
     if (bytes.byteLength !== size) return fail(502);

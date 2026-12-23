@@ -11,8 +11,10 @@ locale se lance avec `npm run dev:shared` et requiert un `SITE_PASSWORD` local. 
 `npm run deploy:shared` cible le Worker existant. Les trois commandes Wrangler utilisent
 `wrangler.toml`, le dossier `shared-site/` et `SITE_PROFILE=shared`.
 
-Le bouton Jouer dépend du fichier `xivsim_bg.wasm.gz` de la release GitHub du simulateur,
-pour tous les visiteurs. Le module compilé sert à générer la taille et le SHA-256 dans
+Après connexion, Jouer lit le manifeste privé et charge le WASM depuis R2, même si GitHub
+est indisponible. Vérifier que le fichier `xivsim.js` des deux builds est identique avant
+de les déployer ensemble. Hors connexion, Jouer utilise exclusivement `xivsim_bg.wasm.gz`
+de la release GitHub du simulateur. La préparation enregistre la taille et le SHA-256 dans
 `play/pkg/wasm-release.json`. Il reste hors du dossier déployé. Le Worker vérifie les octets
 reçus de GitHub et répond 404 tant que la release manque. Le partage d’apparences emploie
 un cache SQLite par session, y compris pour les clients natifs.
