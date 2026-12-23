@@ -152,7 +152,7 @@ for (const [from, to] of plan) {
       bad.push(`${to} (private extension marker)`);
     }
     if (shared && module) {
-      // Only publish the version and checksum. Both views load the exact build from GitHub.
+      // Only guests use the GitHub version and checksum. Signed-in Play uses the R2 manifest.
       const release = Buffer.from(JSON.stringify({
         version, size: contents.length, sha256: createHash('sha256').update(contents).digest('hex'),
       }));

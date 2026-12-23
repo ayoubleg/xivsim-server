@@ -572,8 +572,10 @@ async function sharedSite() {
     const login = await req('/login', { method: 'POST', body: 'password=' + PASSWORD + '&next=%2Fdownload.html' });
     const headers = { cookie: login.headers.get('set-cookie').split(';')[0] };
     ok(login.status === 303 && login.headers.get('location') === '/download.html', 'shared: login returns to downloads');
+    const cold = await req('/play/pkg/xivsim_bg.wasm', {headers});
+    ok(cold.status === 503 && cold.headers.get('retry-after') === '1', 'shared: a cold private isolate spends one read warming its manifest');
     const module = await req('/play/pkg/xivsim_bg.wasm', {headers});
-    ok(module.ok && (await module.text()) === '\0asm-stand-in', 'shared: cold authenticated Play reads R2 without GitHub');
+    ok(module.ok && (await module.text()) === '\0asm-stand-in', 'shared: authenticated Play reads R2 without GitHub');
     ok(module.headers.get('cache-control').includes('no-store') && /cookie/i.test(module.headers.get('vary')), 'shared: private WASM cannot outlive logout');
     const page = await req('/play/', {headers});
     ok(page.ok && (await page.text()).includes('private player ready'), 'shared: R2 player is available while GitHub is down');

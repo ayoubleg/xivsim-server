@@ -2,7 +2,7 @@
   "sim": "https://github.com/ayoubleg/xivsim/releases",
   "packs": "https://github.com/ayoubleg/xivsim/releases",
   "extract": "https://github.com/ayoubleg/xivsim-extract/releases",
-  "pending": true,
+  "pending": false,
   "tags": { "sim": "v0.1.29", "extract": "v0.1.0" },
   "programs": [
     { "role": "sim", "platform": "windows", "name": "xivsim.exe" },

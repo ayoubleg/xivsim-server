@@ -215,11 +215,8 @@ async function handle(request, env, url) {
       return serveFile(request, env, name, url.searchParams.get("dl") === "1");
     }
     if (path === "/play") return redirect("/play/" + url.search);
-    if (path === "/play/pkg/xivsim_bg.wasm") {
-      // The module request may hit a different isolate from the HTML request.
-      if (shared) await manifest(env);
-      return wasmFile(request, env);
-    }
+    // Keep the one-read budget. The player retries a cold isolate's 503 after it loads the manifest.
+    if (path === "/play/pkg/xivsim_bg.wasm") return wasmFile(request, env);
     if (path.startsWith("/play/")) {
       const ready = playReady(await manifest(env));
       if (!ready) return path === "/play/" || path === "/play/index.html" ? html(comingSoonPage()) : text("not found", 404);
