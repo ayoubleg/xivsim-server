@@ -9,6 +9,8 @@ import { CODE_RE, CORS, RELAY_PROTOCOL, json, refuse, validateNick } from "./uti
 import { COOKIE_DAYS, LOGIN_TRIES, LOGIN_WINDOW_S, authed, comingSoonPage, configured, issue, loginPage, passwordOk, safeNext, sameOrigin, setCookie } from "./gate.js";
 import { fflogs, fileRedirect, jsonPrivate, manifest, playReady, publicManifest, signedOn, siteInfo, wasmFile, xpkUrl } from "./site.js";
 import { fileLimited, serveFile } from "./files.js";
+import { checkUpdate } from "./updates.js";
+import releases from "./public-releases.json" with { type: "json" };
 import { registryStub, roomStub } from "./placement.js";
 
 import { skinJournal, skinRoute } from "./skinshare.js";
@@ -42,7 +44,8 @@ export function securityHeaders(res, url, env = {}) {
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
     signedOn(env) ? "connect-src 'self' https://*.r2.cloudflarestorage.com" : "connect-src 'self'",
-    "frame-src https://challenges.cloudflare.com",
+    // Only the player embeds a same-origin WebGPU character preview.
+    url.pathname === "/play" || url.pathname.startsWith("/play/") ? "frame-src 'self' https://challenges.cloudflare.com" : "frame-src https://challenges.cloudflare.com",
     "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'self'",
@@ -93,13 +96,36 @@ async function handle(request, env, url) {
     if (request.method === "OPTIONS") return isRelay(path) ? new Response(null, { status: 204, headers: CORS }) : text("method", 405);
 
     // --- fail closed: no password secret, nothing but the login page
-    if (!configured(env)) {
+    const isPublic = env.SITE_PROFILE === "public";
+    if (!isPublic && !configured(env)) {
       if (path === "/login" && request.method === "GET") return html(loginPage("/", "closed"), 503);
       if (isRelay(path)) return refuse(503, "site_locked");
       return wantsPage(request, path) ? redirect("/login") : text("site_locked", 503);
     }
 
+    // Exact match. No R2, session, or private download fields in this response.
+    if (path === "/api/check-update") return checkUpdate(request, url);
     if (isRelay(path)) return relay(request, env, url, ip);
+    // Keep this branch independent of the private gate, manifest, storage and signing services.
+    if (isPublic) {
+      if (path.startsWith("/skin/") && path !== "/skin/journal") return skinRoute(request, env, url, ip);
+      if (request.method === "POST" && path === "/api/fflogs") return logs(request, env, url, ip);
+      if (!["GET", "HEAD"].includes(request.method)) return text("method", 405);
+      if (path === "/api/site") return jsonPrivate({ profile: "public", play: true, programs: [], packs: [], releases, fflogs_server_key: false });
+      if (path === "/manifest.json" || /^\/(?:api|files|skin|login|logout)(?:\/|$)/.test(path)) return text("not found", 404);
+      if (path === "/play") return redirect("/play/" + url.search);
+      if (path === "/play/pkg/xivsim_bg.wasm") {
+        const asset = await env.ASSETS.fetch(new Request(new URL(path + ".gz", url), { method: request.method }));
+        if (!asset.ok) return text("not found", 404);
+        const headers = new Headers({ "content-type": "application/wasm", "cache-control": "no-cache", vary: "Accept-Encoding" });
+        if (/gzip/.test(request.headers.get("accept-encoding") || "")) {
+          headers.set("content-encoding", "gzip");
+          return new Response(asset.body, { headers, encodeBody: "manual" });
+        }
+        return new Response(asset.body?.pipeThrough(new DecompressionStream("gzip")), { headers });
+      }
+      return staticAsset(request, env, url);
+    }
     // the appearance cache: open to the native program like the relay (the session code is its proof, src/skinshare.js); 404 while off
     // the register of flags (skinledger.js) is for the site's own users only: behind the login, unlike the rest of /skin/
     if (path === "/skin/journal") return (await authed(request, env)) ? skinJournal(request, env, url) : new Response("login required", { status: 401, headers: { "cache-control": "no-store" } });
@@ -145,11 +171,7 @@ async function handle(request, env, url) {
     // --- behind the lock
     if (request.method === "POST") {
       if (!sameOrigin(request, url)) return text("cross-site request refused", 403);
-      if (path === "/api/fflogs") {
-        if (tooLarge(request, 65536)) return jsonPrivate({ error: "too_large" }, 413);
-        if (await limited(env, "fflogs", ip, num(env.RATE_FFLOGS_PER_MIN, 60))) return jsonPrivate({ error: "rate_limited" }, 429);
-        return fflogs(request, env);
-      }
+      if (path === "/api/fflogs") return logs(request, env, url, ip);
       return text("not found", 404);
     }
     if (request.method !== "GET" && request.method !== "HEAD") return text("method", 405);
@@ -179,7 +201,19 @@ async function handle(request, env, url) {
       const ready = playReady(await manifest(env));
       if (!ready) return path === "/play/" || path === "/play/index.html" ? html(comingSoonPage()) : text("not found", 404);
     }
+    return staticAsset(request, env, url);
+}
+
+async function logs(request, env, url, ip) {
+    if (!sameOrigin(request, url)) return text("cross-site request refused", 403);
+    if (tooLarge(request, 65536)) return jsonPrivate({ error: "too_large" }, 413);
+    if (await limited(env, "fflogs", ip, num(env.RATE_FFLOGS_PER_MIN, 60))) return jsonPrivate({ error: "rate_limited" }, 429);
+    return fflogs(request, env);
+}
+
+async function staticAsset(request, env, url) {
     if (!env.ASSETS) return text("not found", 404);
+    const path = url.pathname;
     // the site links to /strats.html: ask the assets for /strats directly (their html_handling would answer a 307 first)
     let assetReq = request;
     if (path.endsWith(".html")) {

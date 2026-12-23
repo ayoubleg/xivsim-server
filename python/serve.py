@@ -7,8 +7,7 @@ Usage: python -I site/serve.py [port] [--config site/site.toml] [--bind 127.0.0.
 Private profile (default): every route but the login form needs the signed cookie given by `POST /login`. The password
 is read from the environment variable XIVSIM_SITE_PASSWORD (on Windows also from the user's environment in the
 registry, so a shell opened before `setx` works); it is never written, logged nor sent back. Without it the server
-refuses to start. Public profile (`profile = "public"`): no gate, and only archives built with `pack build --public`
-are served. docs/tech/site.md has the routes and the design.
+refuses to start. The public profile has no gate. Downloads link to GitHub Releases.
 """
 import base64
 import gzip
@@ -30,6 +29,7 @@ import urllib.request
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent  # site/ in the monorepo, python/ in the xivsim-server repository
+WORKER = HERE.parent / "cloudflare"
 
 
 def _load_env(path):
@@ -185,6 +185,53 @@ def xpk_is_public(path):
     return head[:4] == b"PK\x03\x04" and b"xpk.toml" in head[:64] and re.search(rb"^public\s*=\s*true\s*$", head, re.M) is not None
 
 
+def check_update(query, root=ROOT):
+    """Preview the Worker's public feed using only the tracked, translated release notes."""
+    packs = ("dsr", "tea", "dsr-audio", "tea-audio", "chara")
+
+    def version(value):
+        m = re.fullmatch(r"v?(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})([a-z]?)", value)
+        if not m:
+            raise ValueError
+        return (int(m[1]), int(m[2]), int(m[3]), m[4])
+
+    try:
+        params = urllib.parse.parse_qs(query, keep_blank_values=True, max_num_fields=len(packs) + 2)
+        if any(len(v) != 1 or k not in ("version", "lang", *packs) for k, v in params.items()):
+            raise ValueError
+        lang = params.pop("lang", ["en"])[0]
+        if lang not in ("en", "fr", "de", "ja"):
+            raise ValueError
+        installed = {key: version(v[0]) for key, v in params.items()}
+    except ValueError:
+        return 400, {"error": "invalid_query"}
+
+    try:
+        history = json.loads((WORKER / "src/changelog.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 503, {"error": "unavailable"}
+    latest = {"simulator": history[0]["version"]}
+    changes = []
+    for release in history:
+        number = release["version"]
+        newer = not installed or ("version" in installed and version(number) > installed["version"])
+        notes = []
+        for note in release["changes"]:
+            key = note["id"]
+            if key not in ("simulator", *packs):
+                continue
+            v = note.get("version", number)
+            latest.setdefault(key, v)
+            if (version(v) > installed[key] if key in installed else newer):
+                notes.append({"id": key, "version": v, "text": note[lang]})
+        if notes:
+            changes.append({"version": number, "notes": notes})
+    for key in packs:
+        latest.setdefault(key, "0.1.0")
+    update = not installed or any(version(latest["simulator" if k == "version" else k]) > v for k, v in installed.items())
+    return 200, {"update": update, "latest": latest, "changes": changes}
+
+
 class Site:
     """Configuration and the files the site may serve (an allowlist: nothing else of the repository is reachable)."""
 
@@ -200,6 +247,9 @@ class Site:
         self.public_dir = self._dir(self.cfg.get("dirs", {}).get("pages", site_dir / "public"))
         self.data_dir = self._dir(self.cfg.get("dirs", {}).get("data", site_dir / "data"))
         self.play_dir = self._dir(self.cfg.get("dirs", {}).get("play", "web"))
+        if self.profile == "public":
+            self.play_dir = WORKER / "public-site/play"
+            self.releases = json.loads((WORKER / "src/public-releases.json").read_text(encoding="utf-8"))
         self.gate = None
         if self.profile == "private":
             pw = password if password is not None else read_setting("XIVSIM_SITE_PASSWORD")
@@ -226,13 +276,14 @@ class Site:
     def files(self):
         """{served name: (path, kind, entry)}: pack archives and program downloads of the profile."""
         out = {}
+        if self.profile == "public":
+            return out
         for pack in self.cfg.get("pack", []):
-            # the private site offers both archives of a fight; the public one only what is marked public
-            for key in ("public_file",) if self.profile == "public" else ("file", "public_file"):
+            for key in ("file", "public_file"):
                 p = self._newest(pack.get(key, "")) if pack.get(key) else None
                 if not p or (key == "public_file" and not xpk_is_public(p)):
                     continue
-                name = (pack.get("name") if key != "public_file" or self.profile == "public" else None) or p.name
+                name = (pack.get("name") if key != "public_file" else None) or p.name
                 out.setdefault(name, (p, "pack", pack))
         for d in self.cfg.get("download", []):
             p = self._newest(d.get("file", "")) if d.get("file") else None
@@ -262,6 +313,9 @@ class Site:
         return None
 
     def info(self):
+        if self.profile == "public":
+            return {"profile": "public", "play": (self.play_dir / "index.html").is_file(), "releases": self.releases,
+                    "packs": [], "programs": [], "fflogs_server_key": False}
         packs, programs = [], []
         files = self.files()
         for name, (p, kind, e) in files.items():
@@ -276,7 +330,7 @@ class Site:
                 except OSError:
                     row["version"] = None
                 # the audio archive of a fight (`<fight>-audio.xpk`) is flagged: the simulator reads it for the sound, it is not a fight
-                packs.append({**row, "fight": e.get("fight"), "public": self.profile == "public" or xpk_is_public(p), "audio": name.lower().endswith("-audio.xpk")})
+                packs.append({**row, "fight": e.get("fight"), "public": xpk_is_public(p), "audio": name.lower().endswith("-audio.xpk")})
             else:
                 programs.append({**row, "platform": e.get("platform"), "label": e.get("label"), "role": e.get("role", "sim"), "version": e.get("version")})
         # the programs in the order of the configuration, a missing one without name nor link
@@ -292,6 +346,7 @@ class Site:
 LOGIN_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>xivsim</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Cstyle%3E%40media(prefers-color-scheme:dark)%7B.play%7Bfill:%23f8f2e7%7D%7D%3C/style%3E%3Cpath fill=%22%23de3535%22 d=%22M21 100 A53 53 0 0 1 77 17 Q8 21 21 100Z M93 36 L124 5 L106 35Z M98 103 L112 87 Q80 137 30 110Z M8 119 L29 96 L39 102Z%22/%3E%3Cpath class=%22play%22 fill=%22%2319161b%22 d=%22M92 48 A35 35 0 1 1 47 37 L42 27 L68 35 L54 58 L51 48 A23 23 0 1 0 82 54Z M56 53 L82 68 L56 83Z%22/%3E%3C/svg%3E">
 <style>
 :root{color-scheme:dark}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e11 radial-gradient(ellipse 90% 60% at 50% 0,#2a2a30,transparent 70%);color:#f6f2e9;font:15px/1.5 system-ui,sans-serif}
@@ -408,18 +463,33 @@ def make_handler(site, verbose=False):
             return self.rfile.read(n) if n else b""
 
         # ---- files ----
-        def _file(self, path, download=False, immutable=False):
+        def _file(self, path, download=False, immutable=False, etag=None):
+            """`etag`: the strong validator to announce (the SHA-256 of an archive, as the Worker does); `immutable`: the URL names
+            these bytes (`/files/<name>?v=<sha256>`), so the browser may keep them for a year; otherwise the browser keeps what it
+            read but asks again each time (`private, no-cache`: If-None-Match -> 304) : the content is behind the password."""
             try:
                 st = path.stat()
             except OSError:
                 return self._send(404, b"not found")
             ext = path.suffix.lower()
             ctype = MIME.get(ext) or mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-            base = {"Accept-Ranges": "bytes", "ETag": f'"{st.st_mtime_ns:x}-{st.st_size:x}"',
-                    "Cache-Control": "private, max-age=3600" if immutable else "private, no-cache"}
+            base = {"Accept-Ranges": "bytes", "ETag": etag or f'"{st.st_mtime_ns:x}-{st.st_size:x}"',
+                    "Cache-Control": "private, max-age=31536000, immutable" if immutable else "private, no-cache"}
             if download:
                 base["Content-Disposition"] = f'attachment; filename="{path.name}"'
+            # revalidation by exact tag (date + size, or SHA-256), not "modified since": putting an older build back must be seen too;
+            # whatever the Range: the client that sends the tag holds these bytes
+            if self.headers.get("If-None-Match") == base["ETag"]:
+                self.send_response(304)
+                for k, v in base.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
             rng = self.headers.get("Range")
+            # If-Range: the range only applies while the validator is still the current one, else the whole (new) file
+            if rng and self.headers.get("If-Range") and self.headers.get("If-Range").strip() != base["ETag"]:
+                rng = None
             m = re.fullmatch(r"bytes=(\d*)-(\d*)", rng.strip()) if rng else None
             if m and (m.group(1) or m.group(2)):
                 size = st.st_size
@@ -437,14 +507,6 @@ def make_handler(site, verbose=False):
                 self.end_headers()
                 if self.command != "HEAD":
                     self._copy(path, start, end - start + 1)
-                return
-            # revalidation by exact tag (date + size), not "modified since": putting an older build back must be seen too
-            if self.headers.get("If-None-Match") == base["ETag"]:
-                self.send_response(304)
-                for k, v in base.items():
-                    self.send_header(k, v)
-                self.send_header("Content-Length", "0")
-                self.end_headers()
                 return
             gz_ok = "gzip" in (self.headers.get("Accept-Encoding") or "")
             side = Path(str(path) + ".gz")
@@ -500,6 +562,9 @@ def make_handler(site, verbose=False):
         def do_GET(self):
             url = urllib.parse.urlsplit(self.path)
             path = url.path
+            if path == "/api/check-update":
+                status, body = check_update(url.query, site.root)
+                return self._send(status, json.dumps(body).encode(), "application/json", headers={"Access-Control-Allow-Origin": "*"})
             if path == "/login":
                 if site.gate is None or self._authed():
                     return self._redirect("/")
@@ -513,12 +578,27 @@ def make_handler(site, verbose=False):
                 return self._send(401, b"login required", headers={"WWW-Authenticate": 'Cookie realm="xivsim"'})
             if path == "/api/site":
                 return self._json(200, site.info())
+            if site.profile == "public":
+                if path.startswith("/packs/"):
+                    return self._static(site.play_dir.parent / "packs", path[len("/packs/"):])
+                if path.startswith("/data/") and path not in ("/data/index.json", "/data/help.json", "/data/tea.json", "/data/dsr.json"):
+                    return self._send(404, b"not found")
+                if path == "/play/pkg/xivsim_bg.wasm":
+                    module = site.play_dir / "pkg/xivsim_bg.wasm.gz"
+                    if not module.is_file():
+                        return self._send(404, b"not found")
+                    return self._send(200, module.read_bytes(), "application/wasm", {"Content-Encoding": "gzip"})
+                if path in ("/play", "/play/") and not (site.play_dir / "index.html").is_file():
+                    return self._redirect("/download.html")
             if path.startswith("/files/"):
                 name = urllib.parse.unquote(path[len("/files/"):])
                 entry = site.files().get(name)
                 if not entry:
                     return self._send(404, b"not found")
-                return self._file(entry[0], download="dl=1" in url.query, immutable=True)
+                # same rule as the Worker (cloudflare/src/files.js): the SHA-256 is the strong ETag; `?v=<sha256>` pins the URL
+                sha = site.sha256(entry[0])
+                pinned = bool(sha) and urllib.parse.parse_qs(url.query).get("v") == [sha]
+                return self._file(entry[0], download="dl=1" in url.query, immutable=pinned, etag=f'"{sha}"' if sha else None)
             if path.startswith("/data/"):
                 return self._static(site.data_dir, path[len("/data/"):])
             if path == "/play":
@@ -562,7 +642,7 @@ def make_handler(site, verbose=False):
                     return self._json(400, {"error": "bad_request"})
                 cid, sec = self.headers.get("X-FFLogs-Client-Id"), self.headers.get("X-FFLogs-Client-Secret")
                 if not (cid and sec):
-                    key = FFLogs.server_key()
+                    key = FFLogs.server_key() if site.gate else None
                     if not key:
                         return self._json(400, {"error": "no_key"})
                     cid, sec = key

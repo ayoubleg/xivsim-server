@@ -1,6 +1,7 @@
 node_modules/
 .wrangler/
 public/
+public-site/
 .dev.vars
 *.log
 .private-uploaded.json

@@ -188,6 +188,43 @@ bouton, seulement la ligne « seul l'hôte… ».
   lancé au point ; invité sans pack reste ; retour d'un invité trouve dsr). Ne pas utiliser `--speed 0` contre le relais
   (limite de débit par connexion, invités coupés) : vitesse 1.
 
+## Évolution des messages : on n'ajoute qu'en fin, avec défaut (10/12/2026)
+
+**Constat** (test `crates/session/tests/wire.rs`, trames figées de la 0.1.4) : postcard n'a ni nom de champ ni valeur par défaut ;
+`#[serde(default)]` n'y fait rien (une structure est un tuple, un dernier élément absent est une erreur « fin de tampon », pas un
+champ absent). Un ancien lecteur s'arrête après son dernier champ et ignore le reste de la trame : un hôte récent est lu par un
+ancien client. L'inverse échouait : `RunStarted`, `Frame` et `FullState` d'un hôte 0.1.4 n'étaient plus décodés par le code courant
+(`map_orders`, ajouté en dernier à `WorldView` et `ViewDelta`, manquait) ; un nouveau client sur un ancien hôte restait sans vue.
+Les autres messages (une trame par variante de `ClientMsg`, `HostCtl`, `HostMsg`) passaient. Limite connue : les champs ajoutés avant la
+0.1.4 (météo, options, immortels, `UseAction::target`...) sont au milieu de leur structure ou d'une liste ; un hôte antérieur à la
+0.1.4 n'est pas lisible, la 0.1.4 (protocole 5, publiée) est la référence.
+
+**Règle d'évolution** (valable pour tout ce qui passe le réseau en postcard) :
+1. Un champ ne s'ajoute qu'à la FIN d'un message : dernier champ d'une variante, ou dernier champ de son dernier champ, etc.
+   Jamais dans un élément de liste, d'option ou de tuple (il n'est jamais dernier dans la trame : un ancien lecteur le lirait de
+   travers) ni au milieu : cela exige de monter `PROTOCOL_VERSION`.
+2. Le champ porte `#[serde(default, deserialize_with = "xivsim_sim_core::serde_util::tail")]` : quand la trame finit où il devrait
+   commencer, il prend `Default` (liste vide, `None`, `false`, 0). Aucun octet émis ne change.
+3. Une variante ne s'ajoute qu'après les autres (les numéros de variante ne bougent pas ; une variante inconnue d'un ancien lecteur
+   est un message ignoré : on ne l'envoie qu'à qui l'a annoncée, comme `Skin` avec `skin/1`).
+4. Ne jamais retirer ni réordonner : le champ devenu inutile reste, avec sa valeur par défaut.
+
+**Ce que les tests figent** (`wire.rs`) : (a) une trame par message de la dernière version publiée (table `ERA_*`, hex) ; le code
+courant doit la lire (`era_frames_are_read_with_defaults` : même valeur, champs ajoutés à leur défaut), et chaque trame émise
+aujourd'hui doit commencer par les octets de l'ancienne (`current_frames_extend_every_era_frame` : un champ ajouté au milieu, une
+variante déplacée ou un champ sans défaut fait échouer l'un des deux) ; (b) les numéros des `RejectReason` et `ProtocolError` ; (c)
+un `match` exhaustif sur chaque enum de message : une variante de plus ne compile pas tant qu'elle n'est pas dans les listes ;
+(d) une trame tronquée au milieu d'une partie non finale reste refusée. À la sortie d'une version : figer ses trames
+(`cargo test -p xivsim-session --test wire -- --ignored print_current_frames --nocapture`) AVANT de modifier un message, ajouter la
+table à `ERAS`. Les champs ajoutés dans une liste (p. ex. `CommandKind::UseAction::target`, protocole 2) restent une rupture : version
+montée.
+
+**Poignée de main** : `Hello.protocol` est le premier champ de la première variante, donc lisible par toutes les versions
+(`msg::peek_hello_protocol`) : un hôte qui ne décode pas un `Hello` d'un autre protocole répond `Reject(ProtocolMismatch)` (texte
+`protocol-mismatch` en/fr/de/ja, déjà présent) et non « message invalide » ; un client dont la première réponse ne se décode pas
+affiche la même cause (`host: 0`, inconnu). Un message ajouté en fin avec défaut ne monte pas la version ; un changement qui casse la
+règle la monte, et l'hôte refuse l'ancien client avec ce texte.
+
 ## Infos de session et salon (protocole de session 5, non publié)
 
 **Question** : « qu'est-ce que cette session ? » avec le seul code, avant de rejoindre. **Mécanisme retenu** : l'hôte publie, le
@@ -219,9 +256,28 @@ s'ouvre tout seul ; `--direct` garde l'ancienne entrée directe dans le combat (
 un bot, ou spectateur), pseudo modifiable, Rejoindre / Retour. Le bouton Rejoindre est grisé, avec la phrase dans la langue,
 si : code inconnu, hôte absent, serveur injoignable, session pleine, verrouillée, version du protocole différente, pack absent
 (« il te faut le pack X version V ») ou en autre version. Le pack est cherché comme à l'accueil (natif : dossiers de `packs/`
-et archives `.xpk` découverts ; id + version déclarée du pack + version de sa base). Navigateur : le pack annoncé est lu à
-côté de la page, jamais ailleurs que sur son origine, selon `packs=full|public` (défaut : `full` si la page a été ouverte sur
-une archive `?pack=`, sinon `public`) : `full` = `/files/<id>.xpk`, `public` = `../packs/<id>`.
+et archives `.xpk` découverts ; id + version déclarée du pack + version de sa base).
+
+Dans le navigateur, l’accueil et le salon utilisent le même catalogue `/api/site`. Un code collé seul sélectionne la copie publique par défaut.
+Le choix `packs=full|public` précise la préférence. Une invitation avec `pack=` garde l’archive de son combat sur la même origine.
+Le lien « Jouer » et les invitations reçues à la racine ouvrent directement /play/. Le choix du combat et du rôle se fait dans le simulateur.
+Un changement de combat reprend les adresses du catalogue local. Le relais n’annonce que des identifiants et des versions.
+Sur un serveur de développement sans catalogue, les chemins de secours restent `/files/<id>.xpk` pour la version complète et `../packs/<id>` pour les dossiers publics.
+
+Lorsque le salon s'ouvre par une invitation, l'arrivée du catalogue laisse le focus sur le bouton Retour.
+La flèche gauche sélectionne Rejoindre une fois le pack prêt. La molette, le glissement tactile et la navigation au clavier
+permettent de parcourir les deux panneaux dans les petites fenêtres.
+
+Sur le web, le plan central indique les balises **au début de la phase annoncée**. Le nord est en haut.
+La forme, le centre et la taille de l’arène viennent du pack de l’invité. Le plan applique la même succession de préréglages
+que le combat, y compris le changement en P2 de DSR. Le relais ne transmet aucune image. Le plan disparaît si la fenêtre
+est trop petite, si la phase de départ est indéterminée ou si le pack local est incompatible ou dépourvu de balises.
+Le client natif conserve sa scène 3D.
+
+Dans le combat, le surnom vient du salon et le contrôle humain ou automatique de la vue de simulation.
+Ces deux informations peuvent arriver sur deux images successives. La liste Strike tient compte des deux lors d’une
+entrée, d’une sortie ou d’un changement de siège. Le HUD FFXIV garde en mémoire la largeur du nom affiché jusqu'à
+un changement de joueur, de classe, de niveau, d'échelle ou de langue. Quand la police arrive tard, il recalcule la troncature.
 
 **Paramètres de la page de jeu** (`?clé=valeur`, = options `--clé valeur` du natif) :
 
@@ -232,7 +288,7 @@ une archive `?pack=`, sinon `public`) : `full` = `/files/<id>.xpk`, `public` = `
 | `server=wss://hôte` | relais (défaut : l'origine de la page) |
 | `seat=m1` (`mt` `ot` `h1` `h2` `m1` `m2` `r1` `r2`) | siège proposé dans le salon |
 | `packs=full\|public` | variante des packs lus à côté de la page |
-| `pack=<url .xpk>` | archive de la page (comme avant ; fixe la variante `full` par défaut) |
+| `pack=<url .xpk>` | archive du combat de cette page. Le suffixe `-public.xpk` identifie la variante publique |
 | `lang=fr` | langue (si aucune n'est enregistrée) |
 | `host` (+ `phase=` ou `full-pull`) | héberger tout de suite ce combat ; seul : mode Créer à l'accueil |
 | `direct` | `join` + `nick` entrent dans le combat sans salon (tests) |

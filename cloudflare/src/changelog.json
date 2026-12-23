@@ -1,0 +1,411 @@
+[
+  {
+    "version": "0.1.29",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "En multijoueur, les skins convertis partagent d’abord la liste des fichiers et leurs empreintes. Seuls les fichiers manquants demandés par un autre joueur sont ensuite envoyés.",
+        "en": "In multiplayer, converted skins share file names and hashes first. Files are sent only when another player requests something missing.",
+        "de": "Im Mehrspielermodus werden für konvertierte Skins zuerst Dateinamen und Prüfsummen geteilt. Fehlende Dateien werden erst auf Anfrage eines anderen Spielers gesendet.",
+        "ja": "マルチプレイでは、変換済みスキンのファイル名とハッシュ値を先に共有します。他のプレイヤーから要求された不足ファイルだけを送信します。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.28",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "F5 ouvre la liste des plugins. Lemegeton et son icône sont désormais dans un module natif optionnel. Place le module à côté de l’exécutable ou dans le dossier plugins, puis redémarre. Les réglages sont accessibles depuis le menu Échap.",
+        "en": "F5 opens the plugin list. Lemegeton and its icon now ship in an optional native module. Place the matching module next to the executable or in the plugins folder and restart. Open plugin settings from the Escape menu.",
+        "de": "F5 öffnet die Plugin-Liste. Lemegeton und sein Symbol sind jetzt ein optionales natives Modul. Lege es neben das Programm oder in den Ordner plugins und starte neu. Die Einstellungen findest du im Esc-Menü.",
+        "ja": "F5キーでプラグイン一覧を開けます。Lemegetonとアイコンはオプションのネイティブモジュールに移行しました。実行ファイルと同じ場所かpluginsフォルダーに配置して再起動します。Escメニューから設定を開けます。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.21",
+        "fr": "En P6, les anciennes marques automatiques de Flammes de courroux ont été retirées. Les bots ajustent leurs positions selon le groupe. Lemegeton peut afficher les marques localement.",
+        "en": "Removed the old P6 Wroth Flames automarkers. Bots adjust to party positions. Lemegeton can show markers locally.",
+        "de": "Die alten automatischen Markierungen für Zornesflammen in P6 wurden entfernt. Bots passen sich der Gruppe an. Lemegeton kann Markierungen lokal anzeigen.",
+        "ja": "P6の憤怒の炎から従来の自動マーカーを削除しました。ボットはパーティの位置に合わせて移動します。Lemegetonで自分だけにマーカーを表示できます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.27",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Lemegeton est intégré à DSR et TEA. Ouvrez-le avec F5 ou son icône pour choisir les marquages automatiques, leurs priorités et les délais. Les marques restent visibles sur votre écran uniquement.",
+        "en": "Lemegeton is built into DSR and TEA. Press F5 or click its icon to choose automatic markers, priorities and delays. Only you can see your markers.",
+        "de": "Lemegeton ist in DSR und TEA integriert. Öffne es mit F5 oder einem Klick auf das Symbol, um automatische Markierungen, Prioritäten und Verzögerungen festzulegen. Nur du siehst deine Markierungen.",
+        "ja": "絶竜詩戦争と絶アレキサンダーにLemegetonを組み込みました。F5キーまたはアイコンから自動マーカーの種類、優先順位、遅延を設定できます。マーカーは自分の画面にのみ表示されます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.26",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Les repères de groupe carré, cercle, croix et triangle s’affichent au-dessus des joueurs et dans les deux styles de liste du groupe.",
+        "en": "Square, circle, plus and triangle party signs now appear above players and in both party list styles.",
+        "de": "Die Gruppenmarkierungen Quadrat, Kreis, Kreuz und Dreieck erscheinen über den Spielern und in beiden Ansichten der Gruppenliste.",
+        "ja": "四角、丸、プラス、三角のパーティマーカーを、プレイヤーの頭上と両方のパーティリストに表示できるようになりました。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.25",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "La version intégrée de DSR inclut les corrections de liens et de placement des bots.",
+        "en": "The bundled DSR encounter includes the tether and bot positioning fixes.",
+        "de": "Die integrierte DSR-Version enthält die Korrekturen für Verbindungen und Bot-Positionen.",
+        "ja": "内蔵の絶竜詩戦争に、線の受け渡しとボットの位置取りの修正を反映しました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.20",
+        "fr": "En P3, les n° 3 gardent le côté de leur première tour et chaque tank prend un seul lien. En P4, les deux effets d’ouverture apparaissent une seule fois chacun. Les échanges de liens sur Estinien bloquent un nouvel échange pendant 2 s. Les bots tiennent compte des places déjà prises sur Wrath, les souffles et les flammes en P5 et P6.",
+        "en": "In P3, players with number 3 stay on their first tower’s side and each tank takes one tether. In P4, the two opening effects play once each. Trading tethers on Estinien locks further swaps for 2 seconds. Bots respect claimed spots during Wrath, Wyrmsbreath and Wroth Flames in P5 and P6.",
+        "de": "In P3 bleiben Spieler mit Nummer 3 auf der Seite ihres ersten Turms. Jeder Tank übernimmt nur eine Verbindung. In P4 erscheint jeder der beiden Anfangseffekte einmal. Nach dem Tausch bei Estinien ist ein erneuter Wechsel für 2 Sekunden gesperrt. In P5 und P6 berücksichtigen Bots bereits belegte Positionen bei Wrath, Wyrmsbreath und Wroth Flames.",
+        "ja": "フェーズ3では3番が最初に踏んだ塔の側に残り、タンクは1人1本ずつ線を取ります。フェーズ4開始時の2つのエフェクトは各1回だけ表示され、エスティニアンの上で線を交換した後は2秒間再交換できません。フェーズ5と6では天竜の陣、ブレス、邪念の炎の際にボットが他のプレイヤーの位置に合わせて動きます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.24",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Les bots se répartissent les places libres à chaque essai et peuvent céder une place à un joueur qui s’y dirige.",
+        "en": "Bots shuffle open positions each pull and can give way when a player moves into one.",
+        "de": "Bots verteilen freie Plätze bei jedem Versuch neu und machen Platz, wenn ein Spieler eine Position einnimmt.",
+        "ja": "自由に選べる位置はトライごとにボットが振り分け、プレイヤーが入った位置を譲るようになりました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.19",
+        "fr": "En P3, les bots choisissent leur place par numéro et attendent les flèches avant de changer de côté. Les placements libres de la P1, de l’intermission et de la P5 tiennent aussi compte des joueurs.",
+        "en": "In P3, bots claim spots by number and wait for arrows before changing sides. Free positions in P1, the intermission and P5 also adapt to players.",
+        "de": "In P3 wählen die Bots ihre Plätze nach Nummer und wechseln erst nach Erscheinen der Pfeile die Seite. Auch in P1, der Zwischenphase und P5 berücksichtigen sie die Positionen der Spieler.",
+        "ja": "フェーズ3ではボットが番号ごとに仮位置を決め、矢印が出てから左右を調整します。フェーズ1、幕間、フェーズ5でもプレイヤーの位置に応じて空き位置を選びます。"
+      },
+      {
+        "id": "tea",
+        "version": "0.1.14",
+        "fr": "Les bots attendent les tornades de P1, les numéros de Limit Cut et le marqueur de glace de P2 avant de réagir. En P3, ils laissent les joueurs choisir leur coin pour les cristaux.",
+        "en": "Bots wait for P1 tornadoes, Limit Cut numbers and the P2 ice marker before reacting. In P3, they make room for players choosing a crystal corner.",
+        "de": "Bots reagieren erst, wenn die Tornados in P1, die Nummern bei Limit Cut und die Eismarkierung in P2 sichtbar sind. In P3 lassen sie Spielern die Wahl der Kristallecke.",
+        "ja": "フェーズ1の竜巻、リミッターカットの番号、フェーズ2の氷マーカーが表示されてからボットが動くようになりました。フェーズ3ではプレイヤーが選んだクリスタルの位置を譲ります。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.23",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "La version intégrée de DSR inclut la nouvelle gestion de la ligne en phase 5.",
+        "en": "The bundled DSR pack includes the new phase 5 lineup behavior.",
+        "de": "Das integrierte DSR-Paket enthält die neue Aufstellung für Phase 5.",
+        "ja": "内蔵の絶竜詩戦争パックにフェーズ5の整列処理の変更を反映しました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.18",
+        "fr": "En P5, pendant Death of the Heavens, placez-vous où vous voulez sur la ligne horizontale face à Guerrique. Les bots vous font de la place et déterminent les rangs de gauche à droite, séparément pour les joueurs avec et sans Doom.",
+        "en": "During Death of the Heavens in P5, stand anywhere in the horizontal line facing Guerrique. Bots make room and rank players from left to right, separately for those with and without Doom.",
+        "de": "Bei Death of the Heavens in Phase 5 kannst du dich mit Blick auf Guerrique an einer beliebigen Stelle in die horizontale Reihe stellen. Die Bots machen Platz und zählen die Spieler mit und ohne Doom getrennt von links nach rechts.",
+        "ja": "フェーズ5の死刻では、ゲリックに向かって横一列に好きな順番で並べます。ボットはプレイヤーに場所を空け、死の宣告の有無ごとに左から順番を決めます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.22",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Le chargement du décor évite les copies inutiles en mémoire. Les changements d’écran libèrent plus tôt les données de l’ancien combat et les textures des personnages respectent mieux la limite du cache.",
+        "en": "Arena loading avoids unnecessary copies in memory. Switching screens releases data from the previous fight sooner, and character textures now stay within the cache limit.",
+        "de": "Beim Laden der Arena werden unnötige Kopien im Speicher vermieden. Beim Bildschirmwechsel werden Daten des letzten Kampfes früher freigegeben. Die Charaktertexturen halten die Cachegrenze ein.",
+        "ja": "フィールドの読み込み時に不要なメモリコピーを削減しました。画面を切り替えると前の戦闘データを早めに解放し、キャラクターのテクスチャがキャッシュの上限を超えないようにしました。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.21",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "En solo, le combat attend que l’arène et les personnages soient prêts. Le chargement est plus rapide sous DirectX 12. Le menu privilégie les packs complets et réutilise le décor entre les essais. Les touches déjà prises s’échangent automatiquement. La fenêtre de mise à jour indique les versions disponibles et permet de désactiver les rappels.",
+        "en": "Solo fights wait for the arena and characters to be ready. DirectX 12 loads faster. The menu prefers complete packs and reuses terrain between attempts. Assigning an occupied key swaps both bindings. Update prompts list available versions and let you turn off reminders.",
+        "de": "Solokämpfe warten, bis Arena und Figuren bereit sind. DirectX 12 lädt schneller. Das Menü bevorzugt vollständige Pakete und verwendet das Gelände bei weiteren Versuchen wieder. Belegte Tasten werden automatisch getauscht. Im Updatefenster siehst du die verfügbaren Versionen und kannst Erinnerungen ausschalten.",
+        "ja": "ソロではフィールドとキャラクターの準備が整ってから戦闘が始まります。DirectX 12での読み込みを高速化しました。完全版パックを優先し、再挑戦時に地形を再利用します。使用中のキーを割り当てると、操作キーが入れ替わります。更新画面では新しいバージョンを確認でき、通知をオフにできます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.20",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Les invulnérabilités et les LB suivent le job du personnage actif. Le guide tank indique la cible, le décompte et la touche pour l’aggro, les swaps, les invulnérabilités et la LB3. F9 permet de le déplacer ou de le masquer. Pendant la rotation de la caméra, le curseur reste dans la fenêtre.",
+        "en": "Invulnerabilities and limit breaks follow the active character’s job. The tank guide shows the target, countdown and key for aggro, swaps, invulnerabilities and LB3. Move or hide it with F9. The cursor stays in the window while rotating the camera.",
+        "de": "Unverwundbarkeit und Limitrausch richten sich nach dem Job des aktiven Charakters. Der Tank-Hinweis zeigt Ziel, Countdown und Taste für Aggro, Tankwechsel, Unverwundbarkeit und LB3. Mit F9 lässt er sich verschieben oder ausblenden. Beim Drehen der Kamera bleibt der Mauszeiger im Fenster.",
+        "ja": "使用中のキャラクターのジョブに応じて無敵技とLBが切り替わります。タンクガイドで敵視、スイッチ、無敵技、LB3の対象やタイミング、操作キーを確認できます。F9で移動や非表示が可能です。カメラの回転中はカーソルがウィンドウ内に留まります。"
+      },
+      {
+        "id": "tea",
+        "version": "0.1.13",
+        "fr": "Les quatre jobs de tank utilisent chacun leur invulnérabilité en première phase.",
+        "en": "All four tanks use their own job’s invulnerability in phase one.",
+        "de": "In Phase eins nutzen alle vier Tanks die Unverwundbarkeit ihres Jobs.",
+        "ja": "フェーズ1でタンク4ジョブがそれぞれの無敵技を使います。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.17",
+        "fr": "Les tanks suivent le plan LPDU selon leur duo, notamment pour les liens de Nidhogg et les attaques de Thordan. Dans Strats, la Mitsheet regroupe par phase les actions de votre job selon la composition des huit joueurs. Vous pouvez copier ou imprimer votre fiche.",
+        "en": "Tanks follow the LPDU plan for their job pairing, including Nidhogg’s tethers and Thordan’s attacks. The Mitsheet in Strats lists your job’s actions by phase for the eight jobs you choose. Copy or print your personal plan.",
+        "de": "Die Tanks folgen dem LPDU-Plan für ihre Jobkombination, auch bei Nidhoggs Verbindungen und Thordans Angriffen. Das Mitsheet unter Strategien zeigt je nach Gruppenzusammenstellung die Aktionen deines Jobs pro Phase. Du kannst deinen Plan kopieren oder drucken.",
+        "ja": "ニーズヘッグの線取りやトールダンの攻撃などで、タンクの組み合わせに応じたLPDUの手順を使います。攻略ページのMitsheetで8人のジョブを選ぶと、自分の担当アクションをフェーズ別に確認し、コピーや印刷ができます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.19",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "La nouvelle icône rouge de replay identifie XIVSim sur le site, dans les onglets du navigateur et dans les applications Windows et Linux.",
+        "en": "The new red replay icon identifies XIVSim on the website, in browser tabs and in the Windows and Linux apps.",
+        "de": "Das neue rote Wiedergabesymbol kennzeichnet XIVSim auf der Website, in Browser-Tabs und in den Windows- und Linux-Apps.",
+        "ja": "ウェブサイト、ブラウザーのタブ、Windows 版と Linux 版のアプリに、赤いリプレイマークの新しいアイコンを追加しました。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.18",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Quand vous contrôlez un personnage, cliquer sur un équipier dans l’arène ou dans la liste de groupe le cible sans déplacer la caméra. En spectateur, cliquer sur sa ligne permet toujours de le suivre.",
+        "en": "While controlling a character, click a party member in the arena or the party list to target them without moving the camera. Spectators can still click a party row to follow that player.",
+        "de": "Wenn du einen Charakter steuerst, kannst du ein Gruppenmitglied in der Arena oder in der Gruppenliste anvisieren, ohne die Kamera zu bewegen. Als Zuschauer kannst du ihm weiterhin per Klick auf seinen Listeneintrag folgen.",
+        "ja": "キャラクターの操作中は、フィールド上やパーティリストでメンバーをクリックしても視点が変わらず、ターゲットだけが切り替わります。観戦中は引き続きリストをクリックするとそのメンバーを追尾します。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.16",
+        "fr": "Le Sage et le Mage noir du groupe par défaut combattent désormais l’arme sortie. Les quatre noulithes flottent autour du Sage et le Mage noir tient son bâton en main.",
+        "en": "The default Sage and Black Mage now fight with weapons drawn. The Sage’s four nouliths float in formation and the Black Mage holds their staff.",
+        "de": "Der Weise und der Schwarzmagier der Standardgruppe kämpfen jetzt mit gezogenen Waffen. Die vier Noulithe schweben um den Weisen und der Schwarzmagier hält seinen Stab in der Hand.",
+        "ja": "デフォルトパーティの賢者と黒魔道士が抜刀状態で戦うようになりました。賢者の周囲には4本の賢具が浮かび、黒魔道士は両手呪具を構えます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.17",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Le simulateur prépare les changements de salle et retrouve le bon décor quand on revient en arrière. Les entrées et sorties jouent les effets et les sons des animations. Le saut suit les mouvements du jeu et le cercle de ciblage reste au sol, même sous la cape de Thordan.",
+        "en": "The simulator preloads each room and restores the correct scenery when rewinding. Entrances and exits play the effects and sounds from their animations. Jumps use the game’s motions and the target ring stays on the ground, even under Thordan’s cape.",
+        "de": "Der Simulator lädt die nächste Umgebung vor und stellt beim Zurückspulen die richtige Kulisse wieder her. Beim Erscheinen und Verschwinden werden die Effekte und Töne der Animationen abgespielt. Sprünge nutzen die Bewegungen aus dem Spiel. Der Zielkreis bleibt auch unter Thordans Umhang am Boden.",
+        "ja": "次の背景を先読みし、巻き戻すとその時点の背景に戻ります。登場・退場時にはモーション内のエフェクトと効果音も再生します。ジャンプにはゲーム内の動きを使用し、ターゲットサークルがトールダンのマントに映り込まないよう調整しました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.15",
+        "fr": "Les transitions suivent les replays de P1 à P6. La cour bleuit avant l’arrivée des yeux et reste visible au début de Rewind. En P7, le boss regarde d’abord vers le sud. Sur le site, Strats et Analyze utilisent les mêmes placements LPDU pour les tours de P3 et indiquent les écarts de position.",
+        "en": "Transitions follow replay timings from P1 through P6. The courtyard turns blue before the eyes appear and stays visible as Rewind begins. The P7 boss initially faces south. On the site, Strats and Analyze share the LPDU positions for P3 towers and show placement differences.",
+        "de": "Die Übergänge von P1 bis P6 folgen den Aufzeichnungen. Der Hof färbt sich vor dem Erscheinen der Augen blau und bleibt zu Beginn von Rewind sichtbar. In P7 blickt der Boss zunächst nach Süden. Auf der Website nutzen Strats und Analyze dieselben LPDU-Positionen für die Türme in P3 und zeigen Abweichungen an.",
+        "ja": "P1からP6までの場面転換をリプレイに合わせました。両眼が現れる前に中庭が青くなり、巻き戻しの開始後もしばらく中庭が残ります。P7開始時のボスは南を向きます。サイトのStratsとAnalyzeでP3の塔のLPDU配置を統一し、位置のずれを確認できるようにしました。"
+      },
+      {
+        "id": "dsr-audio",
+        "version": "0.1.2",
+        "fr": "Ajout des sons d’apparition et de téléportation des personnages entre les phases.",
+        "en": "Added sounds for character arrivals and teleports between phases.",
+        "de": "Neue Geräusche für das Erscheinen und die Teleportation von Figuren zwischen den Phasen.",
+        "ja": "フェーズ間の登場と転移の効果音を追加しました。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.16",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Les personnages utilisent les animations de saut du jeu, du décollage à la réception. Le cercle de ciblage utilise les effets du jeu quand ses fichiers sont disponibles. Le simulateur synchronise le sol, les lumières et les effets du décor avec les changements de météo. Il joue aussi les animations d’entrée et de sortie des personnages non ciblables.",
+        "en": "Characters use the game’s jump animations from takeoff to landing. The target ring uses the game’s effects when its files are available. The simulator synchronizes the floor, lighting and scenery effects with weather changes. It also plays entrance and exit animations for untargetable characters.",
+        "de": "Charaktere verwenden vom Absprung bis zur Landung die Sprunganimationen des Spiels. Der Zielkreis nutzt die Effekte des Spiels, wenn die Dateien verfügbar sind. Der Simulator stimmt Boden, Beleuchtung und Umgebungseffekte auf Wetterwechsel ab. Auch bei nicht anvisierbaren Figuren werden die Animationen beim Erscheinen und Verschwinden abgespielt.",
+        "ja": "踏み切りから着地まで、ゲーム内のジャンプアニメーションを使用します。ゲームファイルが利用できる場合は、ターゲットサークルにもゲーム内のエフェクトを使用します。天候の変化に合わせて床や照明、背景エフェクトが切り替わります。ターゲットできないキャラクターの登場・退場アニメーションにも対応しました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.14",
+        "fr": "En P2, Ascalon reste plantée au nord jusqu’au retour de Thordan. Après les tours des comètes, la salle laisse place à une plateforme turquoise sous un ciel étoilé. Les chevaliers et les dragons reprennent leurs formations en P5. La transition de P6 à P7 montre les yeux et le changement d’arène avant l’arrivée du boss.",
+        "en": "In P2, Ascalon stays planted in the north until Thordan returns. After the comet towers, the hall gives way to a turquoise platform under a starry sky. Knights and dragons take their places in both P5 formations. The eyes and the arena change now appear before the final boss in the P6 to P7 transition.",
+        "de": "In P2 steckt Ascalon im Norden im Boden, bis Thordan zurückkehrt. Nach den Kometentürmen weicht die Halle einer türkisfarbenen Plattform unter dem Sternenhimmel. In P5 nehmen Ritter und Drachen beide Formationen ein. Beim Übergang von P6 zu P7 sind die Augen und der Wechsel der Arena vor dem Erscheinen des Endgegners zu sehen.",
+        "ja": "P2ではトールダンが戻るまで北側にアスカロンが刺さったままになります。隕石の塔を処理すると、広間が星空の下の青緑色の足場に切り替わります。P5では騎士とドラゴンが2回の陣形を取ります。P6からP7への移行時には、最後のボスが登場する前に竜の眼と足場の変化が見られます。"
+      },
+      {
+        "id": "dsr-audio",
+        "version": "0.1.1",
+        "fr": "Le pack audio inclut les sons des nouvelles animations, dont la disparition des chevaliers.",
+        "en": "The audio pack includes sounds for the new animations, including the knights’ departure.",
+        "de": "Das Audiopaket enthält die Geräusche der neuen Animationen, darunter das Verschwinden der Ritter.",
+        "ja": "騎士が消えるときの効果音など、新たに対応したアニメーションの音声を追加しました。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.15",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Sur ordinateur et mobile, trois grands boutons au centre de la timeline permettent de reculer de 5 secondes, de lancer ou suspendre la lecture et d’avancer de 5 secondes. Sous Windows, un double-clic lance le simulateur sans console. En cas d’erreur, le simulateur écrit dans xivsim.log à côté de l’exécutable.",
+        "en": "On desktop and mobile, three larger buttons in the middle of the timeline let you go back 5 seconds, play or pause, and skip ahead 5 seconds. On Windows, double-clicking starts the simulator without a console. Errors go to xivsim.log next to the executable.",
+        "de": "Auf PC und Mobilgeräten kannst du mit drei größeren Tasten in der Mitte der Zeitleiste 5 Sekunden zurückspringen, die Wiedergabe starten oder pausieren und 5 Sekunden vorspringen. Unter Windows startet der Simulator per Doppelklick ohne Konsole. Fehler werden in xivsim.log neben der Programmdatei gespeichert.",
+        "ja": "PCでもモバイルでも、タイムライン中央の大きなボタンで5秒戻る、再生・一時停止、5秒進む操作ができます。Windowsでダブルクリックして起動すると、コンソールは開きません。エラーが発生した場合は実行ファイルと同じ場所にあるxivsim.logに記録します。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.13",
+        "fr": "En P2, les bots LPDU se préplacent en groupe puis ajustent leur position à des moments légèrement différents. Ils attendent l’apparition des épées et des marques de météores pour échanger leurs places.",
+        "en": "In P2, LPDU bots move into position as a group, then adjust at slightly different times. They wait for the sword and meteor markers before swapping places.",
+        "de": "In P2 gehen die LPDU-Bots zunächst als Gruppe in Stellung und passen ihre Positionen dann leicht zeitversetzt an. Sie tauschen erst die Plätze, wenn die Schwert- und Meteormarkierungen erscheinen.",
+        "ja": "P2のLPDUでは、ボットがグループごとに仮位置に移動し、少しずつタイミングをずらして位置を調整します。剣や隕石のマーカーが表示されてから担当位置を交代します。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.14",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Revenir au début d’une mécanique ou avant son départ relance ses tirages aléatoires pour tout le groupe. Les choix fixes ou verrouillés sont conservés. Un retour en arrière au milieu de la mécanique garde le tirage en cours.",
+        "en": "Rewinding to or before the start of a mechanic rerolls its random choices for the whole party. Fixed and locked choices stay in place. Rewinding within a mechanic keeps the current pattern.",
+        "de": "Wer bis zum Beginn einer Mechanik oder weiter zurückspult, würfelt die zufälligen Entscheidungen für die ganze Gruppe neu aus. Festgelegte und gesperrte Werte bleiben erhalten. Beim Zurückspulen innerhalb der Mechanik bleibt das aktuelle Muster bestehen.",
+        "ja": "ギミックの開始地点かそれ以前まで巻き戻すと、パーティ全員に共通のランダムな項目が再抽選されます。固定・ロックした選択は維持されます。ギミックの途中まで戻した場合は現在のパターンが続きます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.13",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Au démarrage, le simulateur vérifie si une mise à jour est disponible pour le programme ou les packs DSR et TEA installés. Dans les réglages de l’accueil, tu peux désactiver la vérification automatique ou lancer une vérification manuelle. Le téléchargement reste à ton initiative. Sur le Web, la musique se coupe dans le créateur de personnage et reprend à sa fermeture. Les réglages sont conservés et les navigateurs compatibles mémorisent les dossiers du jeu et du benchmark.",
+        "en": "On startup, the simulator checks for updates to the app and installed DSR and TEA packs. You can turn off automatic checks or check manually in the home screen settings. You decide when to download. On the Web, music pauses in the character creator and resumes when you close it. Settings are saved, and supported browsers remember the game and benchmark folders.",
+        "de": "Beim Start sucht der Simulator nach Updates für das Programm und die installierten DSR- und TEA-Pakete. In den Einstellungen des Startbildschirms kannst du die automatische Prüfung ausschalten oder selbst nach Updates suchen. Du entscheidest, wann du sie herunterlädst. Im Web pausiert die Musik in der Charaktererstellung und läuft danach weiter. Die Einstellungen werden gespeichert. Kompatible Browser merken sich die Spiel- und Benchmark-Ordner.",
+        "ja": "起動時にシミュレーター本体と導入済みの絶竜詩戦争・絶アレキサンダー討滅戦パックの更新を確認します。ホーム画面の設定で自動確認を無効にしたり、手動で確認したりできます。ダウンロードは手動です。Web 版ではキャラクター作成中に音楽が一時停止し、画面を閉じると再開します。設定を保存し、対応ブラウザーではゲームとベンチマークのフォルダーも記憶します。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.12",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Sur Windows et Linux, le fichier settings.json conserve tes réglages à côté du simulateur. Le zoom passe dans Écran et la qualité graphique règle aussi le décor. Sur le Web, le créateur affiche de nouveau le personnage et propose deux dossiers distincts pour le jeu et le benchmark.",
+        "en": "Windows and Linux now save settings in settings.json beside the simulator. Zoom moved to Display, and graphics presets now adjust the scenery. The web creator shows the character again and has separate game and benchmark folders.",
+        "de": "Windows und Linux speichern die Einstellungen in settings.json neben dem Simulator. Der Zoom steht unter Anzeige. Grafikprofile passen auch die Umgebung an. Der Web-Editor zeigt die Figur wieder an und bietet getrennte Ordner für Spiel und Benchmark.",
+        "ja": "Windows と Linux では実行ファイルと同じ場所に settings.json を保存します。ズーム設定を画面タブに移し、画質設定に背景の項目も追加しました。Web 版ではキャラクターのプレビューを修正し、ゲームとベンチマークのフォルダーを個別に選べるようにしました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.12",
+        "fr": "À l’accueil, Thordan invoque ses chevaliers en P2. La scène se fige à la fin de l’invocation. La musique et les effets sonores utilisent les fichiers audio disponibles.",
+        "en": "On the home screen, Thordan summons his knights in phase 2. The scene holds at the end of the summon. Music and sound effects use the available audio files.",
+        "de": "Auf der Startseite ruft Thordan in Phase 2 seine Ritter herbei. Anschließend bleibt das Bild stehen. Musik und Soundeffekte nutzen die verfügbaren Audiodateien.",
+        "ja": "ホーム画面でフェーズ2のトールダンが騎士を召喚し、召喚が終わると映像が止まります。音声ファイルがあれば BGM と効果音が再生されます。"
+      },
+      {
+        "id": "tea",
+        "version": "0.1.12",
+        "fr": "La scène d’accueil joue la musique de Stase temporelle en boucle. Elle reste sur ce morceau même si tu laisses le menu ouvert.",
+        "en": "The home screen loops the Temporal Stasis music for as long as the menu is open.",
+        "de": "Auf der Startseite läuft die Musik von Temporal Stasis in einer Schleife, solange das Menü geöffnet bleibt.",
+        "ja": "ホーム画面では「時間停止」の BGM を繰り返し再生し、メニューを開いたままでも次の曲に移りません。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.11",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Quand tu contrôles un personnage, tu décides quand utiliser le sprint et l’anti-repoussement. Revenir en arrière dans la chronologie efface les commandes de la tentative précédente après le point de reprise.",
+        "en": "You control Sprint and knockback prevention when playing a character. Rewinding discards inputs from the previous attempt after the new starting point.",
+        "de": "Sprint und Rückstoßschutz löst du bei deiner Figur selbst aus. Beim Zurückspulen entfallen die Eingaben des letzten Versuchs nach dem neuen Startpunkt.",
+        "ja": "操作中のキャラクターのスプリントとノックバック無効は手動で使用します。巻き戻すと、再開地点より後の操作履歴を消去します。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.0",
+        "fr": "Les huit personnages de DSR ont de nouvelles apparences. En P2, les météores apparaissent au sol après l’impact. Deux météores trop proches provoquent une explosion retardée qui tue le groupe. Les bots détournent le regard de Thordan et de l’œil.",
+        "en": "All eight DSR characters have new appearances. Phase 2 meteors stay on the ground after impact. Two meteors placed too close together cause a delayed party wipe. Bots turn away from both Thordan and the eye.",
+        "de": "Alle acht DSR-Figuren haben ein neues Aussehen. Die Meteore in Phase 2 bleiben nach dem Einschlag liegen. Liegen zwei zu dicht beieinander, stirbt die Gruppe nach einer kurzen Verzögerung. Bots wenden sich von Thordan und dem Auge ab.",
+        "ja": "DSR の8人の外見を更新しました。フェーズ2では隕石が着弾後に地面に残り、近すぎると時間差で爆発して全滅します。ボットはトールダンと眼の両方から視線を外します。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.10",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Le bouton de transcendance reste visible et se grise quand la compétence est indisponible. L’hôte peut sauter avec Espace. Les noms et les icônes des joueurs groupés sont plus lisibles.",
+        "en": "The Limit Break button stays visible and dims when unavailable. Hosts can jump with Space. Player names and icons are easier to distinguish when stacked.",
+        "de": "Die Limit-Break-Taste bleibt sichtbar und ist bei Nichtverfügbarkeit ausgegraut. Gastgeber springen mit der Leertaste. Namen und Symbole eng stehender Spieler sind besser zu erkennen.",
+        "ja": "リミットブレイクのボタンは使用できないときもグレーで表示されます。ホストもスペースキーでジャンプでき、密集時の名前とアイコンが見やすくなりました。"
+      },
+      {
+        "id": "dsr",
+        "version": "0.1.0",
+        "fr": "Les deux tanks peuvent lancer la LB3 pour protéger Haurchefant pendant l’intermission. En P5, les mages visent la LB2 au sol sur les météores.",
+        "en": "Either tank can use LB3 to protect Haurchefant during the intermission. In phase 5, casters aim LB2 at the meteors with a ground target.",
+        "de": "Beide Tanks können Haurchefant in der Zwischenphase mit LB3 schützen. In Phase 5 zielen Magier mit LB2 auf den Boden bei den Meteoren.",
+        "ja": "幕間ではどちらのタンクも LB3 でオルシュファンを守れます。フェーズ5ではキャスターが地面を指定して隕石に LB2 を撃てます。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.9a",
+    "changes": [
+      {
+        "id": "dsr",
+        "version": "0.1.0",
+        "fr": "Les bots se regroupent au même point pour les partages LPDU, notamment face à Charibert en fin de P1.",
+        "en": "Bots stack at the same spot for LPDU mechanics, including the end of phase 1 against Charibert.",
+        "de": "Bei den LPDU-Mechaniken stehen die Bots zum Teilen des Schadens am selben Punkt, auch gegen Charibert am Ende von Phase 1.",
+        "ja": "フェーズ1終盤のシャリベル戦などで、LPDU の頭割り位置にボットが重なるようにしました。"
+      },
+      {
+        "id": "tea",
+        "version": "0.1.0",
+        "fr": "Les bots se rejoignent sur les partages LPDU après Verdict et en P3 et P4. Les distances pendant Nisi sont conservées.",
+        "en": "Bots stack together after Gavel and in phases 3 and 4 for LPDU. Spacing during Nisi stays unchanged.",
+        "de": "Nach Gavel sowie in Phase 3 und 4 kommen die Bots für LPDU an einem Punkt zusammen. Die Abstände während Nisi bleiben erhalten.",
+        "ja": "LPDU でジャッジメント後とフェーズ3・4の頭割り位置を調整しました。ナイサイ中の間隔は維持します。"
+      }
+    ]
+  },
+  {
+    "version": "0.1.9",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Le simulateur peut lire les fichiers manquants dans le dossier du jeu. Le thème FFXIV utilise cette installation. La version Web propose des commandes tactiles.",
+        "en": "The simulator can read missing files from the game folder. The FFXIV theme uses that installation. The web version adds touch controls.",
+        "de": "Der Simulator kann fehlende Dateien aus dem Spielordner lesen. Das FFXIV-Design nutzt diese Installation. Die Webversion bietet Touch-Steuerung.",
+        "ja": "不足するファイルをゲームフォルダーから読み込めるようにしました。FFXIV テーマもこのフォルダーを使います。Web 版にタッチ操作を追加しました。"
+      }
+    ]
+  }
+]

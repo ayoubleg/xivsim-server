@@ -2,16 +2,25 @@
 // the relay's protocol and limits, the lock (cookie, login, fail-closed), the static site, the manifest, presigned
 // URLs, the wasm, the FF Logs relay. Starts `wrangler dev` three times (full settings, limits, no password).
 //   cd cloudflare && npm test        (stages the site itself: node scripts/stage-web.mjs)
-// Needs Node 22 (global fetch + WebSocket). Writes cloudflare/.dev.vars with THROWAWAY test values and removes it.
+// Needs Node 22 (global fetch + WebSocket). All mutable Wrangler files live in a disposable project.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { presign } from '../src/sigv4.js';
+import { simRoot, siteRoot } from '../scripts/roots.mjs';
 
-const cf = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Never stage over public/, replace a developer's .dev.vars, or seed their local R2.
+// Resolve the pinned local CLI before changing the working directory. Never fetch a missing package.
+const wranglerPackage = fileURLToPath(import.meta.resolve('wrangler/package.json'));
+const wrangler = path.resolve(path.dirname(wranglerPackage), JSON.parse(fs.readFileSync(wranglerPackage, 'utf8')).bin.wrangler);
+const state = path.join(project, '.wrangler');
+fs.mkdirSync(state, { recursive: true });
+const cf = fs.mkdtempSync(path.join(state, 'worker-test-'));
 const PASSWORD = 'test-password-not-a-secret';
 const DEV_VARS = `SITE_PASSWORD=${PASSWORD}\n`; // no R2 secret: the default mode reads R2 through the binding
 const SIGNED_VARS = `${DEV_VARS}R2_ACCOUNT_ID=testaccount\nR2_ACCESS_KEY_ID=test-key-id\nR2_SECRET_ACCESS_KEY=test-secret-not-real\n`;
@@ -25,8 +34,8 @@ function ok(cond, name, extra = '') {
 }
 
 function dev(port, vars, extra = []) {
-  const args = ['wrangler', 'dev', '--port', String(port), '--ip', '127.0.0.1', ...extra, ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
-  const p = spawn('npx', args, { cwd: cf, shell: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+  const args = [wrangler, 'dev', '--port', String(port), '--ip', '127.0.0.1', ...extra, ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])];
+  const p = spawn(process.execPath, args, { cwd: cf, windowsHide: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   return p;
 }
 const stop = (p) => spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -72,7 +81,7 @@ async function relayAndLimits() {
   fs.writeFileSync(path.join(cf, '.dev.vars'), DEV_VARS);
   // the stand-in files go into the local R2 before the Worker starts (it keeps its own view of the store)
   fs.mkdirSync(path.join(cf, '.wrangler'), { recursive: true });
-  const put = (bucket, key, file, extra = []) => { const r = spawnSync('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', path.relative(cf, file).split(path.sep).join('/'), '--local', ...extra], { cwd: cf, shell: true, stdio: "pipe", encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }); if (r.status !== 0) console.error("r2 put failed", key, r.stdout, r.stderr); return r; };
+  const put = (bucket, key, file, extra = []) => { const r = spawnSync(process.execPath, [wrangler, 'r2', 'object', 'put', `${bucket}/${key}`, '--file', path.relative(cf, file).split(path.sep).join('/'), '--local', ...extra], { cwd: cf, windowsHide: true, stdio: "pipe", encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } }); if (r.status !== 0) console.error("r2 put failed", key, r.stdout, r.stderr); return r; };
   const gz = path.join(cf, '.wrangler', 'x.wasm.gz');
   fs.writeFileSync(gz, zlib.gzipSync(Buffer.from('\0asm-stand-in')));
   put('xivsim-private', 'play/t1/xivsim_bg.wasm.gz', gz);
@@ -214,16 +223,22 @@ async function relayAndLimits() {
     let r = await req('/', page);
     ok(r.status === 303 && r.headers.get('location') === '/login?next=%2F', 'lock: a page without cookie -> 303 /login', `${r.status} ${r.headers.get('location')}`);
     ok((await req('/api/site')).status === 401, 'lock: /api/site without cookie -> 401');
+    const updates = await req('/api/check-update?version=0.1.10&lang=fr');
+    const notes = await updates.json();
+    ok(updates.status === 200 && notes.update && notes.changes.length >= 2 && !updates.headers.has('set-cookie'), 'public release notes without a session');
+    ok((await req('/api/check-update/')).status === 401, 'lock: update exception is an exact path');
+    ok((await req('/api/check-update', { method: 'POST' })).status === 405, 'read-only update endpoint');
     ok((await req('/data/index.json')).status === 401, 'lock: /data without cookie -> 401');
     ok((await req('/api/xpk-url/tea.xpk')).status === 401, 'lock: presigned URL without cookie -> 401');
     ok((await req('/files/xivsim.exe')).status === 401, 'lock: download without cookie -> 401');
     ok((await req('/play/pkg/xivsim_bg.wasm')).status === 401, 'lock: wasm without cookie -> 401');
-    ok((await req('/css/play.css')).status === 200, 'lock: site CSS is served without the Worker (negative pattern)');
+    ok((await req('/css/site.css')).status === 200, 'lock: site CSS is served without the Worker (negative pattern)');
     r = await req('/login');
     ok(r.status === 200 && (await r.text()).includes('action="/login"'), 'login page');
     const login = (pw, extra = {}) => req('/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', ...extra }, body: `password=${encodeURIComponent(pw)}&next=%2Fstrats.html` });
     const lh = r.headers;
     ok(/'wasm-unsafe-eval'/.test(lh.get('content-security-policy') || '') && /frame-ancestors 'self'/.test(lh.get('content-security-policy')) && /object-src 'none'/.test(lh.get('content-security-policy')), 'headers: CSP (wasm allowed, framing by others refused)', lh.get('content-security-policy'));
+    ok(!/frame-src 'self'/.test(lh.get('content-security-policy') || ''), 'login does not embed the creator preview');
     ok(lh.get('x-content-type-options') === 'nosniff' && lh.get('referrer-policy') === 'same-origin' && lh.get('x-frame-options') === 'SAMEORIGIN' && lh.get('cross-origin-opener-policy') === 'same-origin', 'headers: nosniff, referrer, frame, COOP');
     ok(lh.get('strict-transport-security') === null, 'headers: no HSTS over plain http (set behind https)');
     ok(!/cf-turnstile/.test(await (await req('/login')).text()), 'turnstile: off without site key and secret');
@@ -283,6 +298,7 @@ async function relayAndLimits() {
     ok(!/r2\.cloudflarestorage/.test((await req('/api/site', { headers: cookie })).headers.get('content-security-policy') || ''), 'headers: CSP without the R2 host by default');
     // --- the wasm (in the private bucket, announced by the manifest)
     const wz = await req('/play/pkg/xivsim_bg.wasm', { headers: cookie });
+    ok(/frame-src 'self' https:\/\/challenges\.cloudflare\.com(?:;|$)/.test(wz.headers.get('content-security-policy') || ''), 'play allows the local preview frame');
     ok(wz.status === 200 && wz.headers.get('content-type') === 'application/wasm' && (await wz.text()) === '\0asm-stand-in', 'wasm: served as application/wasm', String(wz.status));
     const raw = await req('/play/pkg/xivsim_bg.wasm', { headers: { ...cookie, 'accept-encoding': 'identity' } });
     ok(raw.status === 200 && (await raw.text()) === '\0asm-stand-in', 'wasm: a client without gzip gets the decompressed bytes');
@@ -509,7 +525,7 @@ async function signedMode() {
   fs.rmSync(path.join(cf, st), { recursive: true, force: true });
   const man = path.join(cf, '.wrangler', 'signed-manifest.json');
   fs.writeFileSync(man, JSON.stringify({ version: 't1', packs: [{ name: 'tea.xpk', key: 'xpk/t1/tea.xpk', size: 18, sha256: 'cd'.repeat(32) }], programs: [{ name: 'xivsim.exe', platform: 'windows', key: 'releases/t1/xivsim.exe', size: 5, sha256: 'ef'.repeat(32) }] }));
-  spawnSync('npx', ['wrangler', 'r2', 'object', 'put', 'xivsim-private/manifest.json', '--file', '.wrangler/signed-manifest.json', '--local', '--persist-to', st], { cwd: cf, shell: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
+  spawnSync(process.execPath, [wrangler, 'r2', 'object', 'put', 'xivsim-private/manifest.json', '--file', '.wrangler/signed-manifest.json', '--local', '--persist-to', st], { cwd: cf, windowsHide: true, stdio: 'ignore', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   const p = dev(port, { XPK_SIGNED_URLS: 1, LOGIN_FAIL_DELAY_MS: 1 }, ['--persist-to', st]);
   try {
     await up(port);
@@ -531,6 +547,75 @@ async function signedMode() {
   } finally {
     stop(p);
     fs.rmSync(path.join(cf, '.dev.vars'), { force: true });
+  }
+}
+
+async function publicSite() {
+  const port = 18796;
+  const dir = path.join(cf, 'public-site');
+  fs.cpSync(path.join(cf, 'public'), dir, { recursive: true });
+  fs.mkdirSync(path.join(dir, 'play/pkg'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'play/pkg/xivsim_bg.wasm.gz'), zlib.gzipSync(Buffer.from('\0asm-public')));
+  const p = dev(port, { SKIN_SECRET: 'test-only-public-session-secret' }, ['--config', 'wrangler.public.toml']);
+  try {
+    await up(port);
+    const req = (url, opts) => fetch(base(port) + url, { redirect: 'manual', ...opts });
+    const info = await (await req('/api/site')).json();
+    ok(info.profile === 'public' && !info.packs.length && !info.programs.length && !info.fflogs_server_key, 'public catalog has no storage entries');
+    ok(info.releases.sim === 'https://github.com/ayoubleg/xivsim/releases' &&
+       info.releases.extract === 'https://github.com/ayoubleg/xivsim-extract/releases', 'public downloads point to GitHub releases');
+    for (const path of ['/', '/download.html', '/api/check-update?lang=fr', '/sessions']) {
+      ok((await req(path)).status === 200, 'public without a cookie: ' + path);
+    }
+    for (const path of ['/files/tea.xpk', '/files/tea-public.xpk', '/files/xivsim.exe?dl=1', '/manifest.json', '/api/xpk-url/dsr.xpk', '/skin/journal', '/skin/blob/unknown', '/login']) {
+      ok((await req(path)).status === 404, 'public storage route closed: ' + path);
+    }
+    const wasm = await req('/play/pkg/xivsim_bg.wasm');
+    ok(wasm.headers.get('content-type') === 'application/wasm' && (await wasm.text()) === '\0asm-public', 'public wasm uses static assets');
+    const raw = await req('/play/pkg/xivsim_bg.wasm', { headers: { 'accept-encoding': 'identity' } });
+    ok(!raw.headers.get('content-encoding') && (await raw.text()) === '\0asm-public', 'public wasm can be served without gzip');
+    const code = await create(port);
+    const host = sock(port, code, 'host', 'Owner');
+    const second = await create(port);
+    const other = sock(port, second, 'host', 'Other');
+    try {
+      await Promise.all([host.open, other.open]);
+      await Promise.all([host.next(), other.next()]);
+      const owner = '1111111111111111', viewer = '2222222222222222';
+      const bytes = Buffer.alloc(550000, 42);
+      bytes.write('cross-part', 524284);
+      const hash = createHash('sha256').update(bytes).digest('hex');
+      const files = [{ hash, kind: 'tex', size: bytes.length }];
+      const plan = async (mode, player, room = code) => {
+        const r = await req('/skin/plan', { method: 'POST', body: JSON.stringify({ v: 1, code: room, player, mode, files }) });
+        if (!r.ok) throw Error('public plan: ' + r.status + ' ' + (await r.text()).slice(0, 160));
+        return r.json();
+      };
+      const early = await plan('put', owner);
+      ok(!early.upload.length && !early.grants[hash], 'no proactive upload on the public relay');
+      const need = await plan('get', viewer);
+      ok(need.missing[0] === hash && !(await plan('put', viewer)).upload.length, 'only a different viewer can trigger a deposit');
+      const send = await plan('put', owner);
+      const url = '/skin/blob/' + hash;
+      const put = await req(url, { method: 'PUT', body: bytes, headers: {
+        'x-skin-grant': send.grants[hash], 'x-skin-session': code, 'x-skin-player': owner, 'x-skin-kind': 'tex',
+      } });
+      ok(put.status === 201, 'requested deposit to SQLite', await put.text());
+      const have = await plan('get', viewer);
+      ok(have.have[0] === hash && !(await plan('put', owner)).upload.length, 'one deposit serves subsequent viewers');
+      const get = (token, extra = {}) => req(url, { headers: { authorization: 'Bearer ' + token, ...extra } });
+      const range = await get(have.token, { range: 'bytes=524284-524293' });
+      ok(range.status === 206 && (await range.text()) === 'cross-part', 'a range can cross a SQLite chunk boundary');
+      const full = await get(have.token);
+      ok(full.ok && Buffer.from(await full.arrayBuffer()).equals(bytes), 'the full requested texture arrives intact');
+      const isolated = await plan('get', viewer, second);
+      ok(isolated.missing[0] === hash && (await get(isolated.token)).status === 404, 'public transfers stay within the session');
+    } finally {
+      host.ws.close();
+      other.ws.close();
+    }
+  } finally {
+    stop(p);
   }
 }
 
@@ -559,6 +644,11 @@ const ffServer = http.createServer((q, s) => {
 });
 
 try {
+  process.env.XIVSIM_ROOT = simRoot();
+  process.env.XIVSIM_SITE_ROOT = siteRoot();
+  for (const name of ['src', 'scripts', 'static', 'wrangler.toml', 'wrangler.public.toml', 'package.json']) {
+    fs.cpSync(path.join(project, name), path.join(cf, name), { recursive: true });
+  }
   await new Promise((r) => ffServer.listen(FF_PORT, '127.0.0.1', r));
   const st = spawnSync(process.execPath, [path.join(cf, 'scripts', 'stage-web.mjs')], { encoding: 'utf8' });
   if (st.status !== 0) throw new Error('stage failed: ' + st.stderr);
@@ -569,12 +659,13 @@ try {
   await caps();
   await closed();
   await signedMode();
+  await publicSite();
 } catch (e) {
   console.error(e);
   failed++;
 } finally {
   ffServer.close();
-  fs.rmSync(path.join(cf, '.dev.vars'), { force: true });
+  fs.rmSync(cf, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }
 console.log(`== ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

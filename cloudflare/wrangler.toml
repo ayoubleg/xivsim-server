@@ -72,6 +72,7 @@ XPK_URL_TTL_S = "1800"        # life of a presigned URL, seconds (60 .. 86400), 
 COOKIE_DOMAIN = ""            # empty = host-only cookie (works on workers.dev and on a custom domain alike)
 DO_LOCATION_HINT = "weur"     # where the Durable Objects (ROOM, REGISTRY) are first created: best effort, first get() only; "" = default
 SKIN_SHARE = "1"            # "1" = the deposit of shared appearance files (prefix skins/ of the bucket above, no other bucket); needs SKIN_SECRET or COOKIE_SECRET
+SKIN_REQUIRE_DEMAND = "1"    # only issue a new upload grant after a cache miss by another player in this session
 SKIN_CAP_B = "1610612736"     # total of the deposited files, 1.5 GiB (the packs keep the rest of the 10 GB)
 SKIN_IDLE_DAYS = "60"         # a deposited file nobody has read for this long is dropped at the next plan (no cron)
 MAX_SESSIONS = "500"

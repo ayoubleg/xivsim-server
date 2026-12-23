@@ -1,0 +1,36 @@
+# Independent public site. No password, bucket, private assets or upload credentials.
+name = "xivsim-public"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./public-site"
+binding = "ASSETS"
+run_worker_first = ["/*", "!/css/*", "!/fonts/*", "!/js/*"]
+not_found_handling = "none"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
+[[durable_objects.bindings]]
+name = "SKININDEX"
+class_name = "SkinIndex"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Registry", "SkinIndex"]
+
+[vars]
+SITE_PROFILE = "public"
+DO_LOCATION_HINT = "weur"
+RATE_FFLOGS_PER_MIN = "60"
+# Per-session SQLite cache. A separate SKIN_SECRET is required to enable transfers.
+SKIN_SHARE = "1"
+SKIN_CAP_B = "134217728"

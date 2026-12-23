@@ -1,15 +1,16 @@
-// Index of the appearance cache (docs/tech/skin-share.md section 3): which files the private R2 bucket holds, how big, when last
+// Index of the appearance cache (docs/tech/skin-share.md section 3): which files are available, how big, when last
 // used, and who may still be sending. The rule of the cache lives HERE, in SQL, in one place that is serialised by a Durable
 // Object (skinshare_do.js): room is reserved before a file is sent, the total never goes over the cap, the least recently used
 // files go first, and two senders of the same file cannot both win. No Cloudflare import: tests run it on node:sqlite
 // (skinshare_selftest.mjs).
 //
-// blob.state: 0 = reserved (a sender was granted the upload, the bytes are not committed yet), 1 = ready (in R2, readable).
+// blob.state: 0 = reserved (a sender was granted the upload, the bytes are not committed yet), 1 = ready (readable).
 // `meta.used` = bytes of every row, reserved ones included (the cap counts what is promised). `tomb` = objects to delete from R2:
 // the rows are gone from the index first, the Worker deletes the objects then calls purged(); a hash in `tomb` cannot be
 // reserved again until it is purged (so a late delete never removes a file that was just re-sent).
 
 import { SkinLedgerCore, ledgerPolicy } from "./skinledger.js";
+const PART = 512 * 1024; // keep SQLite rows well below the size of a texture
 
 // Two profiles (docs/tech/skin-share.md section 11): the game's own files (14 kinds, under `chara/`) and a converted skin
 // (`glb png json toml`, files relative to the skin's root). The Worker checks size, kind and the start of the file; the full
@@ -24,6 +25,8 @@ export const HASH_RE = /^[0-9a-f]{64}$/;
 export function skinLimits(env = {}) {
   const n = (k, d) => (env[k] !== undefined && env[k] !== "" && Number.isFinite(Number(env[k])) ? Number(env[k]) : d);
   return {
+    sessionCache: env.SITE_PROFILE === "public",
+    requireDemand: env.SITE_PROFILE === "public" || env.SKIN_REQUIRE_DEMAND === "1",
     cap: n("SKIN_CAP_B", 2 * 1024 ** 3),
     maxFile: n("SKIN_MAX_FILE_B", 8 << 20),
     maxFiles: n("SKIN_MAX_FILES", 400),
@@ -60,6 +63,13 @@ export class SkinIndexCore {
       "CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL)",
       "INSERT OR IGNORE INTO meta (k, v) VALUES ('used', 0)",
     ]) this.sql.exec(q);
+    if (lim.requireDemand) {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS demand (hash TEXT, code TEXT, viewer TEXT, expires INTEGER NOT NULL, PRIMARY KEY(hash,code,viewer))");
+      this.sql.exec("CREATE INDEX IF NOT EXISTS demand_expiry ON demand(expires)");
+    }
+    if (lim.sessionCache) {
+      this.sql.exec("CREATE TABLE IF NOT EXISTS part (hash TEXT, n INTEGER, data BLOB NOT NULL, PRIMARY KEY (hash,n), FOREIGN KEY(hash) REFERENCES blob(hash) ON DELETE CASCADE)");
+    }
   }
 
   rows(q, ...b) {
@@ -117,6 +127,7 @@ export class SkinIndexCore {
     }
     this.reap(now);
     const L = this.lim;
+    if (L.requireDemand) this.sql.exec("DELETE FROM demand WHERE expires <= ?", now);
     const have = [];
     const upload = [];
     const wait = [];
@@ -135,8 +146,16 @@ export class SkinIndexCore {
         } else wait.push(f.hash);
       } else if (this.rows("SELECT 1 AS x FROM tomb WHERE hash = ?", f.hash).length) {
         wait.push(f.hash); // being deleted from R2: reserve again once it is gone
-      } else if (req.mode === "put") fresh.push(f);
-      else missing.push(f.hash);
+      } else if (req.mode === "put") {
+        if (L.requireDemand && !this.rows("SELECT 1 FROM demand WHERE hash = ? AND code = ? AND viewer != ? LIMIT 1", f.hash, req.code, req.player).length) {
+          wait.push(f.hash);
+        } else fresh.push(f);
+      } else {
+        missing.push(f.hash);
+        if (L.requireDemand) {
+          this.sql.exec("INSERT OR IGNORE INTO demand (hash,code,viewer,expires) VALUES (?,?,?,?)", f.hash, req.code, req.player, now + L.pendingTtl);
+        }
+      }
     }
     if (fresh.length) {
       const need = fresh.reduce((s, f) => s + f.size, 0);
@@ -180,8 +199,8 @@ export class SkinIndexCore {
     return { have, upload, wait, missing, toDelete: this.tombs() };
   }
 
-  /** The bytes of a reserved file are in R2 (hash checked by R2, type checked by the Worker). */
-  commit(hash, size, now, who) {
+  /** Private bytes are already in R2. Public bytes and the ready flag are committed atomically. */
+  commit(hash, size, now, who, bytes) {
     return this.tx(() => {
       if (who) {
         const until = this.ledger.bannedUntil(who, now); // banned between the plan and the end of the PUT
@@ -191,9 +210,32 @@ export class SkinIndexCore {
       if (!r) return { ok: false, reason: "no_reservation" };
       if (r.state === 1) return { ok: true, dup: true };
       if (r.size !== size) return { ok: false, reason: "size_mismatch" };
+      if (this.lim.sessionCache) {
+        if (bytes?.byteLength !== size) return { ok: false, reason: "size_mismatch" };
+        for (let i = 0; i < size; i += PART) {
+          this.sql.exec("INSERT INTO part (hash,n,data) VALUES (?,?,?)", hash, i / PART, bytes.slice(i, i + PART));
+        }
+      }
+      if (this.lim.requireDemand) this.sql.exec("DELETE FROM demand WHERE hash = ?", hash);
       this.sql.exec("UPDATE blob SET state = 1, last = ? WHERE hash = ?", now, hash);
       return { ok: true };
     });
+  }
+
+  /** Read just the SQLite chunks overlapping the requested range. */
+  readFile(hash, range) {
+    if (!this.lim.sessionCache) return null;
+    const row = this.rows("SELECT size FROM blob WHERE hash = ? AND state = 1", hash)[0];
+    if (!row) return null;
+    const size = row.size;
+    const start = Math.min(range?.offset ?? 0, size);
+    const end = Math.min(start + (range?.length ?? size), size);
+    const body = new Uint8Array(end - start);
+    for (const { n, data } of this.rows("SELECT n,data FROM part WHERE hash = ? AND n BETWEEN ? AND ?", hash, Math.floor(start / PART), Math.floor((end - 1) / PART))) {
+      const offset = n * PART;
+      body.set(new Uint8Array(data).subarray(Math.max(0, start - offset), end - offset), Math.max(0, offset - start));
+    }
+    return { size, body };
   }
 
   /** The sender failed (bad type, bad hash): the reservation is released and the object, if any, deleted. */

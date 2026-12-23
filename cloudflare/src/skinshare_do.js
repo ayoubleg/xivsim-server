@@ -1,20 +1,36 @@
-// The Durable Object that holds the index of the appearance cache (rules: skinindex.js). ONE instance for the whole cache
-// (named "main"): the cap is global, all sessions together, and a single object serialises every reservation and eviction.
-// SQLite-backed (the only kind the free plan allows). Needs the binding SKININDEX and a migration, both described in
-// docs/tech/skin-share.md section 3.5 and NOT in wrangler.toml until the owner enables the feature.
+// One index for the private bucket ("main"). The public relay keeps bytes and index in
+// a separate SQLite Durable Object per session, with expiry after an hour of inactivity.
 import { DurableObject } from "cloudflare:workers";
 import { SkinIndexCore, skinLimits } from "./skinindex.js";
 
 export class SkinIndex extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
-    this.core = new SkinIndexCore(ctx.storage.sql, (fn) => ctx.storage.transactionSync(fn), skinLimits(env));
+    this.#initCore();
+  }
+  #initCore() {
+    const storage = this.ctx.storage;
+    this.core = new SkinIndexCore(storage.sql, (fn) => storage.transactionSync(fn), skinLimits(this.env));
   }
   async plan(req, nowS) {
+    if (this.core.lim.sessionCache) {
+      // Only a live session can plan. Drop the whole cache after an hour without plans.
+      await this.ctx.storage.setAlarm(Date.now() + 3600000);
+    }
     return this.core.plan(req, nowS);
   }
-  async commit(hash, size, nowS, who) {
-    return this.core.commit(hash, size, nowS, who);
+  async alarm() {
+    if (!this.core.lim.sessionCache) return;
+    await this.ctx.blockConcurrencyWhile(async () => {
+      await this.ctx.storage.deleteAll();
+      this.#initCore();
+    });
+  }
+  async commit(hash, size, nowS, who, bytes) {
+    return this.core.commit(hash, size, nowS, who, bytes);
+  }
+  async readFile(hash, range) {
+    return this.core.readFile(hash, range);
   }
   async sanction(req, nowS) {
     return this.core.sanction(req, nowS);

@@ -161,6 +161,32 @@ class PrivateGate(Base):
         r, _ = self.req("GET", "/files/xivsim.exe?dl=1", cookie=cookie)
         self.assertIn("attachment", r.getheader("Content-Disposition"))
 
+    def test_archive_headers_are_those_of_the_worker(self):
+        """`/files/*` (docs/tech/site.md "Cache"): strong ETag = SHA-256, `private, no-cache`, immutable only with `?v=<sha256>`,
+        304 whatever the Range, If-Range of another tag = the whole file."""
+        import hashlib
+        cookie = self.login()
+        full = fake_xpk(False)
+        sha = hashlib.sha256(full).hexdigest()
+        for _ in range(100):  # the first SHA-256 runs in the background
+            r, _ = self.req("GET", "/files/tea.xpk", headers={"Range": "bytes=0-9"}, cookie=cookie)
+            if r.getheader("ETag") == f'"{sha}"':
+                break
+            time.sleep(0.05)
+        self.assertEqual(r.getheader("ETag"), f'"{sha}"')
+        self.assertEqual(r.getheader("Cache-Control"), "private, no-cache")
+        self.assertEqual(r.getheader("Accept-Ranges"), "bytes")
+        r, data = self.req("GET", "/files/tea.xpk?v=" + sha, headers={"Range": "bytes=0-9"}, cookie=cookie)
+        self.assertEqual((r.status, r.getheader("Cache-Control")), (206, "private, max-age=31536000, immutable"))
+        r, _ = self.req("GET", "/files/tea.xpk?v=" + "0" * 64, headers={"Range": "bytes=0-9"}, cookie=cookie)
+        self.assertEqual(r.getheader("Cache-Control"), "private, no-cache", "a ?v= that is not the current hash pins nothing")
+        r, data = self.req("GET", "/files/tea.xpk", headers={"If-None-Match": f'"{sha}"', "Range": "bytes=0-9"}, cookie=cookie)
+        self.assertEqual((r.status, data), (304, b""))
+        r, data = self.req("GET", "/files/tea.xpk", headers={"If-Range": f'"{sha}"', "Range": "bytes=0-9"}, cookie=cookie)
+        self.assertEqual((r.status, data), (206, full[:10]))
+        r, data = self.req("GET", "/files/tea.xpk", headers={"If-Range": '"old"', "Range": "bytes=0-9"}, cookie=cookie)
+        self.assertEqual((r.status, data), (200, full))
+
     def test_only_listed_files_are_reachable(self):
         cookie = self.login()
         for path in ("/files/secret.txt", "/files/../secret.txt", "/files/other.xpk", "/..%2Fsecret.txt", "/play/..%2F..%2Fsecret.txt",
@@ -231,13 +257,15 @@ class LoginThrottle(Base):
 class PublicProfile(Base):
     profile = "public"
 
-    def test_no_gate_and_only_public_archives(self):
+    def test_public_downloads_ignore_even_configured_local_files(self):
         r, data = self.req("GET", "/")
         self.assertEqual((r.status, data), (200, b"<p>home</p>"))
         doc = json.loads(self.req("GET", "/api/site")[1])
-        self.assertEqual([(p["name"], p["public"]) for p in doc["packs"]], [("tea-public.xpk", True)])
-        self.assertEqual(self.req("GET", "/files/tea-public.xpk")[0].status, 200)
-        self.assertEqual(self.req("GET", "/files/tea.xpk")[0].status, 404)
+        self.assertEqual((doc["profile"], doc["packs"], doc["programs"]), ("public", [], []))
+        self.assertEqual(doc["releases"]["sim"], "https://github.com/ayoubleg/xivsim/releases")
+        self.assertEqual(doc["releases"]["extract"], "https://github.com/ayoubleg/xivsim-extract/releases")
+        for path in ("/files/tea-public.xpk", "/files/tea.xpk", "/files/xivsim.exe?dl=1", "/manifest.json", "/api/xpk-url/tea.xpk"):
+            self.assertEqual(self.req("GET", path)[0].status, 404)
 
     def test_a_private_archive_named_as_public_is_refused(self):
         p = Path(self.tmp.name) / "dist/tea-public.xpk"

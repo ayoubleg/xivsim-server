@@ -2,8 +2,7 @@
 # environment variables (XIVSIM_SITE_PASSWORD, XIVSIM_FFLOGS_CLIENT_ID, XIVSIM_FFLOGS_CLIENT_SECRET).
 #
 # profile = "private": everything behind the password; the full pack archives (game files inside) are served.
-# profile = "public" : no password; only archives built with `xivsim-cli pack build --public` (`public_file`) are
-#                      served, whatever `file` says. See site/site.public.toml.
+# profile = "public" uses GitHub Releases and ignores local downloads. See site/site.public.toml.
 profile = "private"
 
 # Sessions: the browser build uses the relay of the host the page comes from (wss://<host> behind https, as the Worker
@@ -32,20 +31,28 @@ file = "dist/tea-audio.xpk"           # `xivsim-cli pack build packs\tea-audio -
 fight = "dsr"
 file = "dist/dsr-audio.xpk"           # `xivsim-cli pack build packs\dsr-audio -o dist\dsr-audio.xpk`
 
+# Character files of the 8.0 benchmark (`packs/chara_8.0`): an optional portable pack (raw game files inside: `file` only, never a
+# public archive, so the public profile never offers it). The simulator reads the same files from the installed game or the
+# benchmark folder; the archive is for a machine without them. `--from-site` of cloudflare/scripts/upload-release.mjs takes it
+# like the other [[pack]] entries (fight = the pack's id).
+[[pack]]
+fight = "chara_8.0"
+file = "dist/chara_8.0.xpk"           # `xivsim-cli pack build packs\chara_8.0 -o dist\chara_8.0.xpk`
+
 # Program downloads, listed in this order. The simulator is taken from dist/release/ only; an entry whose file does not
 # exist is shown as "coming soon", without a link.
 [[download]]
 platform = "windows"
 label = "Windows 10 / 11 (x64)"
 name = "xivsim.exe"
-version = "0.1.4"                     # = SIM_VERSION (crates/pack/src/lib.rs)
+version = "0.1.6"                     # = SIM_VERSION (crates/pack/src/lib.rs)
 file = "dist/release/xivsim.exe"
 
 [[download]]
 platform = "linux"
 label = "Linux (x64)"
 name = "xivsim"
-version = "0.1.4"
+version = "0.1.6"
 file = "dist/release/xivsim"
 
 [[download]]
@@ -127,3 +134,17 @@ label = "macOS (Intel), GUI"
 name = "xivsim-extract-gui-macos-intel"
 version = "0.1.0"
 file = "dist/extractor/macos-x86_64/xivsim-extract-gui"
+
+[[download]]
+platform = "windows"
+role = "plugin"
+name = "lemegeton.xivplugin.dll"
+label = "Lemegeton · Windows x64"
+file = "dist/release/lemegeton.xivplugin.dll"
+
+[[download]]
+platform = "linux"
+role = "plugin"
+name = "lemegeton.xivplugin.so"
+label = "Lemegeton · Linux x64"
+file = "dist/release/lemegeton.xivplugin.so"

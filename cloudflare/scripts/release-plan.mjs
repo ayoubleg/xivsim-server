@@ -52,12 +52,13 @@ export function parseSiteToml(text) {
 /**
  * The --pack and --program specs the site file implies, in its order. `exists(file)` says whether a path (relative to the
  * sim checkout) exists. An entry whose file is missing is skipped, with a message.
- * Public profile: only `public_file` of a pack; private: `file` and `public_file`.
+ * Public profiles link to GitHub Releases and never contribute files to an R2 plan.
  * @returns {{packs: string[], programs: string[], skipped: string[]}}
  */
 export function planFromSite(text, exists) {
   const { top, tables } = parseSiteToml(text);
   const out = { packs: [], programs: [], skipped: [] };
+  if (top.profile === 'public') return out;
   const seen = new Set();
   const take = (list, spec, name, file) => {
     if (!exists(file)) return out.skipped.push(`${name}: ${file} does not exist, skipped`);
@@ -66,7 +67,7 @@ export function planFromSite(text, exists) {
     list.push(spec);
   };
   for (const p of tables.pack || []) {
-    for (const key of top.profile === 'public' ? ['public_file'] : ['file', 'public_file']) {
+    for (const key of ['file', 'public_file']) {
       if (!p[key]) continue;
       take(out.packs, `${p.fight}=${p[key]}`, path.posix.basename(p[key].replace(/\\/g, '/')), p[key]);
     }

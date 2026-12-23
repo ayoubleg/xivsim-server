@@ -25,6 +25,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { simRoot } from './roots.mjs';
 import { parseProgramSpec, parseSiteToml, planFromSite } from './release-plan.mjs';
+import { packHeader, checkPackVersions } from './pack-version.mjs';
+import { checkChangelog } from './check-changelog.mjs';
 
 const cf = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -59,14 +61,8 @@ const need = (f) => {
 /** Build date of a file: its modification time, ISO UTC (the page shows it as "Built"). */
 const built = (p) => fs.statSync(p).mtime.toISOString();
 
-// versions shown by the download page: a program's comes from its `version` in the site file, a pack's from its pack.toml
+// The download page uses the manifest, so take pack versions from the XPKs being uploaded.
 const progVersion = {};
-const packVersion = (id) => {
-  try {
-    const t = fs.readFileSync(path.join(simRoot(), 'packs', id, 'pack.toml'), 'utf8');
-    return /^version\s*=\s*"([^"]+)"/m.exec(t)?.[1];
-  } catch { return undefined; }
-};
 // --pack / --program given by hand win over the ones --from-site derives (same served name = the explicit one)
 let packSpecs = opt('--pack');
 let programSpecs = opt('--program');
@@ -84,6 +80,7 @@ for (const site of opt('--from-site')) {
 }
 
 const uploads = []; // [file, key, contentType]
+const logicById = new Map();
 const man = { version, created: new Date().toISOString(), play: null, packs: [], programs: [] };
 for (const spec of packSpecs) {
   const [fight, file] = spec.split('=');
@@ -98,13 +95,23 @@ for (const spec of packSpecs) {
     console.error(`${name}: an audio archive is never public`);
     process.exit(2);
   }
-  const pv = packVersion(audio ? `${fight}-audio` : fight);
-  man.packs.push({ name, fight, ...(pv ? { version: pv } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), public: /-public\.xpk$/.test(name), ...(audio ? { audio: true } : {}) });
+  const bytes = fs.readFileSync(p);
+  const entry = { name, fight, key, size: bytes.length, modified: built(p), sha256: crypto.createHash('sha256').update(bytes).digest('hex'), public: /-public\.xpk$/.test(name), ...(audio ? { audio: true } : {}) };
+  entry.version = packHeader(bytes, entry, logicById).version;
+  man.packs.push(entry);
 }
 for (const spec of programSpecs) {
   const { platform, role, name, label, file } = parseProgramSpec(spec);
   const p = need(file);
   const key = `releases/${version}/${name}`;
+  const client = role === 'sim' && ['xivsim.exe', 'xivsim'].includes(name);
+  const plugin = role === 'plugin' && name === ({ windows: 'lemegeton.xivplugin.dll', linux: 'lemegeton.xivplugin.so' })[platform];
+  if (!plugin && (role === 'plugin' || /[.]xivplugin[.]/i.test(name))) {
+    throw Error('Unexpected public plugin or platform');
+  }
+  if ((client || plugin) && /^v?\d+\.\d+\.\d+[a-z]?$/.test(version)) {
+    progVersion[name] = version.replace(/^v/, '');
+  }
   uploads.push([p, key, 'application/octet-stream']);
   man.programs.push({ name, platform, role, ...(label ? { label } : {}), ...(progVersion[name] ? { version: progVersion[name] } : {}), key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p) });
 }
@@ -114,10 +121,6 @@ for (const file of opt('--wasm')) {
   uploads.push([p, key, 'application/wasm']);
   man.play = { wasm: { key, size: fs.statSync(p).size, modified: built(p), sha256: sha256(p), gzip: p.endsWith('.gz') } };
 }
-const manFile = path.join(cf, '.wrangler', `manifest-${version}.json`);
-fs.mkdirSync(path.dirname(manFile), { recursive: true });
-fs.writeFileSync(manFile, JSON.stringify(man, null, 2));
-
 const run = (cmd, args) => {
   console.log('>', cmd, args.join(' '));
   if (mode === 'dry') return;
@@ -127,25 +130,31 @@ const run = (cmd, args) => {
     process.exit(1);
   }
 };
-for (const [file, key] of uploads) {
-  // rclone (the owner's R2 key) only for what wrangler cannot send: a smaller file goes with the wrangler login alone
-  if (mode === 'remote' && fs.statSync(file).size > 310_000_000) run('rclone', ['copyto', `"${file}"`, `r2:${bucket}/${key}`, '--s3-no-check-bucket']);
-  else run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', `"${file}"`, `--${mode === 'dry' ? 'remote' : mode}`]);
-}
 // The manifest announced until now: its files are removed once the new one is announced (the bucket holds one release,
 // the free plan stores 10 GB). Read before anything is sent; no manifest yet (first release) = nothing to remove.
 const where = `--${mode === 'local' ? 'local' : 'remote'}`;
 const keysOf = (m) => [...(m.packs || []), ...(m.programs || []), ...(m.play?.wasm ? [m.play.wasm] : [])].map((f) => f.key);
-let before = [];
+let previous;
 if (mode !== 'dry') {
   const r = spawnSync('npx', ['wrangler', 'r2', 'object', 'get', `${bucket}/manifest.json`, '--pipe', where], {
     cwd: cf, shell: true, encoding: 'utf8', maxBuffer: 16 << 20, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' },
   });
   try {
-    before = keysOf(JSON.parse(r.stdout.slice(r.stdout.indexOf('{'))));
+    previous = JSON.parse(r.stdout.slice(r.stdout.indexOf('{')));
   } catch {
     console.log('no manifest read from the bucket: nothing of an older release will be removed');
   }
+}
+checkPackVersions(man.packs, previous?.packs);
+if (mode === 'remote') checkChangelog(man, previous);
+const before = previous ? keysOf(previous) : [];
+const manFile = path.join(cf, '.wrangler', `manifest-${version}.json`);
+fs.mkdirSync(path.dirname(manFile), { recursive: true });
+fs.writeFileSync(manFile, JSON.stringify(man, null, 2));
+for (const [file, key] of uploads) {
+  // rclone (the owner's R2 key) only for what wrangler cannot send: a smaller file goes with the wrangler login alone
+  if (mode === 'remote' && fs.statSync(file).size > 310_000_000) run('rclone', ['copyto', `"${file}"`, `r2:${bucket}/${key}`, '--s3-no-check-bucket']);
+  else run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/${key}`, '--file', `"${file}"`, `--${mode === 'dry' ? 'remote' : mode}`]);
 }
 run('npx', ['wrangler', 'r2', 'object', 'put', `${bucket}/manifest.json`, '--file', `"${manFile}"`, '--content-type', 'application/json', where]);
 // only keys of the shapes this script writes, and never one the new manifest announces

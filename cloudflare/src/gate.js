@@ -3,6 +3,8 @@
 // "xivsim-site-cookie-v1"). Same format as serve.py when only the password is set. Changing COOKIE_SECRET (or the
 // password when COOKIE_SECRET is unset) voids every cookie. Fails CLOSED: without SITE_PASSWORD nothing opens.
 const enc = new TextEncoder();
+// The password page must work while the static assets are locked.
+const icon = '<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 128 128%22%3E%3Cstyle%3E%40media(prefers-color-scheme:dark)%7B.play%7Bfill:%23f8f2e7%7D%7D%3C/style%3E%3Cpath fill=%22%23de3535%22 d=%22M21 100 A53 53 0 0 1 77 17 Q8 21 21 100Z M93 36 L124 5 L106 35Z M98 103 L112 87 Q80 137 30 110Z M8 119 L29 96 L39 102Z%22/%3E%3Cpath class=%22play%22 fill=%22%2319161b%22 d=%22M92 48 A35 35 0 1 1 47 37 L42 27 L68 35 L54 58 L51 48 A23 23 0 1 0 82 54Z M56 53 L82 68 L56 83Z%22/%3E%3C/svg%3E">';
 export const COOKIE = "xs_auth";
 export const COOKIE_DAYS = 30;
 export const LOGIN_TRIES = 8; // failed tries per address ...
@@ -97,7 +99,7 @@ export function loginPage(next, err, turnstileSiteKey = null) {
     : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>xivsim</title>
+<meta name="robots" content="noindex"><title>xivsim</title>${icon}
 <style>
 :root{color-scheme:dark}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e11 radial-gradient(ellipse 90% 60% at 50% 0,#2a2a30,transparent 70%);color:#f6f2e9;font:15px/1.5 system-ui,sans-serif}
@@ -134,7 +136,7 @@ ${ts}
 export function comingSoonPage() {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex"><title>xivsim</title>
+<meta name="robots" content="noindex"><title>xivsim</title>${icon}
 <style>:root{color-scheme:dark}body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0d0e11;color:#f6f2e9;font:15px/1.5 system-ui,sans-serif;text-align:center}
 h1{margin:0 0 8px;font:italic 700 28px "Arial Narrow",sans-serif;color:#f0c45a;text-transform:uppercase;letter-spacing:.08em}a{color:#f0c45a}</style></head>
 <body><main id="play-coming-soon"><h1 data-fr="Bientôt disponible">Coming soon</h1>

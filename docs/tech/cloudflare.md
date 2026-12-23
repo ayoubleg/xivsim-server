@@ -1,5 +1,22 @@
 # Cloudflare : relais, site web et fichiers privés
 
+## Variante publique
+
+Le Worker `xivsim-public` utilise `wrangler.public.toml` et le dossier `public-site/`. Il ne possède aucune
+liaison R2. Le site et les sessions sont accessibles sans mot de passe. Le partage d’apparences nécessite un
+secret `SKIN_SECRET` propre à ce Worker. Sans ce secret, les sessions restent disponibles avec les personnages
+par défaut. Chaque session publique dispose d’un cache SQLite de 128 Mio, effacé après une heure sans demande.
+Les deux profils attendent qu’un autre joueur de la session signale une empreinte manquante avant d’autoriser
+son dépôt. Sur le profil privé, les fichiers déjà en cache restent disponibles.
+
+Les liens de téléchargement sont regroupés dans `src/public-releases.json`. Ils pointent vers les pages
+Releases jusqu’à la publication des fichiers. Les remplacer par les URL des versions voulues une fois disponibles.
+
+Depuis `cloudflare/`, après avoir généré les données du site, le module web compressé et les manifestes des packs,
+exécuter `npm run stage:public`, puis `npm run check:public` pour vérifier la préparation sans publier.
+`npm run dev:public` sert ce profil en local. `npm run deploy:public` publie uniquement le Worker public.
+La configuration privée `wrangler.toml` conserve le verrou, les fichiers de livraison et son propre dossier `public/`.
+
 > **Dépassé en partie (05/12/2026)** : la porte `/private/*` (jeton `PRIVATE_TOKEN`, fichiers détachés), le bucket
 > `xivsim-web` et les scripts `upload-private` / `upload-wasm` sont retirés. Le Worker actuel (verrou par cookie,
 > URL signées R2, manifeste, relais FF Logs) et les étapes à jour sont dans `deploy-plan.md`. Le protocole du relais
@@ -8,6 +25,16 @@
 Tout est dans `cloudflare/` ; rien n'est déployé par un script du dépôt. Un seul Worker fait : le relais de session
 (même protocole que `server/`, voir `multiplayer.md`), l'hébergement statique de la version web, la porte gardée vers les
 fichiers du jeu. Testé en local avec `wrangler dev` (rien ne sort de la machine).
+
+## Vérifier les mises à jour
+
+`GET /api/check-update?version=0.1.10&lang=fr` indique si une version plus récente est disponible. La réponse contient `update` (booléen), `latest` (versions par composant) et `changes` (versions plus récentes, de la plus récente à la plus ancienne). Chaque note contient `id`, `version` et le texte traduit `text`. À jour, le client reçoit `update: false` et `changes: []`. Sans version installée, la page Téléchargements récupère tout l’historique disponible depuis la v0.1.9.
+
+- `version` désigne la livraison du simulateur Windows, Linux et Web, avec ses packs intégrés. Le préfixe `v` est facultatif. Les versions historiques suivent l’ordre `0.1.9 < 0.1.9a < 0.1.10`.
+- `dsr`, `tea`, `dsr-audio`, `tea-audio` et `chara` désignent les versions des packs installés séparément. Un paramètre de pack remplace le critère de livraison pour ce seul pack. Sans `version`, seuls les packs demandés sont comparés. Les packs complets et légers d’un combat partagent le même numéro. Jusqu’à la v0.1.11, plusieurs livraisons portaient le numéro de pack 0.1.0. Utiliser la version du simulateur pour distinguer ces livraisons.
+- `lang` accepte `en` (par défaut), `fr`, `de` et `ja`. Les paramètres invalides ou répétés donnent HTTP 400. La route publique accepte GET et HEAD sans cookie et ne fournit aucun fichier, lien de téléchargement ni identifiant de stockage.
+
+Maintenir `cloudflare/src/changelog.json` dans les quatre langues, dernière livraison en tête. Le Worker lit la liste intégrée, bornée par `XIVSIM_RELEASE_TAG`, sans lecture de R2. La vérification `check-release-binaries.mjs --previous-manifest` compare le journal au manifeste livré et exige une note par composant modifié. La prévisualisation Python lit la même liste locale.
 
 ## Ce que contient le Worker
 

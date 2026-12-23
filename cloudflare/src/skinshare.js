@@ -1,5 +1,6 @@
-// Routes of the appearance cache (docs/tech/skin-share.md section 3 and 16). OFF unless SKIN_SHARE = "1" AND the bindings SKINS (a private
-// R2 bucket, never public; absent = the existing private bucket, prefix skins/) and SKININDEX (the Durable Object of skinshare_do.js) exist: otherwise every /skin/ route answers 404
+// Appearance sharing requires SKIN_SHARE = "1", SKININDEX and a signing secret.
+// The private profile also needs a bucket. The public profile keeps the bytes in session SQLite.
+// With incomplete configuration the /skin/ routes answer 404
 // `skin_disabled`, which a client reads as "no sharing here" and shows the default characters.
 //
 //   POST /skin/plan         JSON { v, code, player, mode: "put"|"get", files: [{ hash, size, kind }] }
@@ -9,10 +10,10 @@
 //
 // Who may use it: whoever proves a LIVE session (the code of a session whose host is connected: the same capability that lets
 // somebody join it). The proof is checked once, at /skin/plan; it gives a signed token (read) and one signed grant per file to
-// send (write), so the 80 requests of an appearance cost no Durable Object call. A PUT without a grant never reaches R2. R2
-// checks the SHA-256 itself (put option `sha256`); the first bytes are checked against the type's magic number.
+// send (write). A PUT without a grant never reaches storage. R2 checks the SHA-256 on the private
+// profile, the Worker checks it on the public one. Both check the type's magic number.
 //
-// Budget (free plan): a plan = 1 Worker request + 2-3 Durable Object requests (session proof, index, deletions); a PUT = 1 Worker
+// Private profile: a plan = 1 Worker request + 2-3 Durable Object requests (session proof, index, deletions); a PUT = 1 Worker
 // request + 1 R2 write (class A) + 1 R2 read of 8 bytes (class B) + 1 index call; a GET = 1 Worker request + 1 R2 read (class B).
 import { CODE_RE } from "./util.js";
 import { HASH_RE, KINDS, kindMax, skinLimits } from "./skinindex.js";
@@ -25,10 +26,16 @@ export { KINDS, skinLimits };
 // Where the deposited files live: the binding SKINS (a bucket of their own) if there is one, otherwise the EXISTING private bucket
 // under the prefix `skins/` (the owner's decision: no new bucket). The keys are `skins/<sha256>`; no pack key ever starts so.
 export const SKIN_PREFIX = "skins/";
-const bucketOf = (env) => env.SKINS || env.PRIVATE;
-export const skinOn = (env) => !!(env && env.SKIN_SHARE === "1" && bucketOf(env) && env.SKININDEX && secretOf(env));
-const secretOf = (env) => env.SKIN_SECRET || env.COOKIE_SECRET || "";
-const indexStub = (env) => stub(env, env.SKININDEX, "main");
+const isPublic = env => env.SITE_PROFILE === "public";
+const bucketOf = (env) => isPublic(env) ? null : env.SKINS || env.PRIVATE;
+export const skinOn = (env) => !!(env && env.SKIN_SHARE === "1" && (isPublic(env) || bucketOf(env)) && env.SKININDEX && secretOf(env));
+const secretOf = (env) => env.SKIN_SECRET || (!isPublic(env) && env.COOKIE_SECRET) || "";
+const indexStub = (env) => env.sessionIndex || stub(env, env.SKININDEX, "main");
+// Only bind a public cache after a live-session proof, signed grant or signed read token.
+function scoped(env, code) {
+  if (!isPublic(env)) return env;
+  return { ...env, PRIVATE: undefined, SKINS: undefined, sessionIndex: stub(env, env.SKININDEX, "session:" + code) };
+}
 
 const enc = new TextEncoder();
 const b64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
@@ -299,6 +306,7 @@ export async function skinRoute(request, env, url, ip, deps = DEPS) {
     const live = await liveSession(env, p.code, ip, nowMs, deps);
     if (live === null) return err(429, "rate_limited", { "retry-after": "60" });
     if (!live) return err(403, "no_session");
+    env = scoped(env, p.code);
     // the announced type and version are accepted and journaled (the log of the Worker, never an address or a name)
     console.log(`skin plan ${p.mode} type=${tagText(p.tag)}${p.error ? ` refused=${p.error}` : ""}`);
     if (p.error === "bad_kind") {
@@ -330,7 +338,7 @@ export async function skinRoute(request, env, url, ip, deps = DEPS) {
     const keys = p.mode === "put" ? await identityKeys(env, p.player, ip) : null;
     if (keys && localBan(keys, nowS)) return bannedReply(localBan(keys, nowS));
     // a file that a hosted pack holds is always "have": nobody sends it, nothing is reserved, nothing counts against the cache
-    const hosted = await deps.hosted(env, p.files.map((f) => f.hash), nowMs);
+    const hosted = isPublic(env) ? new Map() : await deps.hosted(env, p.files.map((f) => f.hash), nowMs);
     if (planCaps(lim, p.files, hosted)) return err(413, "too_big");
     const rest = p.files.filter((f) => !hosted.has(f.hash));
     const r = rest.length ? await deps.index(env).plan({ mode: p.mode, files: rest, player: p.player, code: p.code, ip: await addressHash(ip, p.code), who: keys }, nowS) : { have: [], upload: [], wait: [], missing: [], toDelete: [] };
@@ -362,7 +370,7 @@ export async function skinRoute(request, env, url, ip, deps = DEPS) {
 async function purge(env, deps, list) {
   if (!list || !list.length) return;
   try {
-    await bucketOf(env).delete(list.map(keyOf));
+    if (!isPublic(env)) await bucketOf(env).delete(list.map(keyOf));
     await deps.index(env).purged(list);
   } catch {
     /* the index keeps the tombstones: the next call retries */
@@ -379,6 +387,7 @@ async function putBlob(request, env, ip, hash, lim, nowMs, nowS, deps) {
   const player = request.headers.get("x-skin-player") || "";
   if (!CODE_RE.test(code) || !KINDS.includes(kind) || !PLAYER_RE.test(player)) return err(400, "bad_request");
   if (!(await checkGrant(env, grant, hash, size, kind, code, nowS, player))) return err(403, "no_grant");
+  env = scoped(env, code);
   const keys = await identityKeys(env, player, ip);
   const until = localBan(keys, nowS);
   if (until) return bannedReply(until);
@@ -389,13 +398,19 @@ async function putBlob(request, env, ip, hash, lim, nowMs, nowS, deps) {
     if (r) {
       await purge(env, deps, r.toDelete);
       rememberBan(keys, r.sanction.bannedUntil);
-    } else await bucketOf(env).delete(keyOf(hash)).catch(() => {}); // the index is out of reach: the object goes anyway
+    } else if (!isPublic(env)) await bucketOf(env).delete(keyOf(hash)).catch(() => {});
     return reply({ error, ...(r && r.sanction.bannedUntil ? { banned_until: r.sanction.bannedUntil } : {}) }, status);
   };
   const outcome = { over: false, short: false };
+  let local;
   try {
-    // R2 refuses the object when its SHA-256 is not `hash` (a false hash never lands); the body is cut as soon as it passes `size`
-    await bucketOf(env).put(keyOf(hash), boundedBody(request.body, size, outcome), { sha256: hash });
+    const body = boundedBody(request.body, size, outcome);
+    if (isPublic(env)) {
+      local = await new Response(body).arrayBuffer();
+      if (hex(new Uint8Array(await crypto.subtle.digest("SHA-256", local))) !== hash) throw Error("checksum mismatch");
+    } else {
+      await bucketOf(env).put(keyOf(hash), body, { sha256: hash });
+    }
   } catch (e) {
     if (outcome.over) return punish("LargerThanAnnounced", `body longer than the ${size} bytes announced`, 400, "larger_than_announced");
     if (outcome.short) return err(408, "incomplete"); // a cut link: nothing counted, the reservation stays the sender's for the retry
@@ -403,12 +418,12 @@ async function putBlob(request, env, ip, hash, lim, nowMs, nowS, deps) {
     await deps.index(env).abort(hash, nowS).then((r) => purge(env, deps, r.toDelete)).catch(() => {});
     return err(502, "storage"); // the storage failed, not the sender: nothing counted
   }
-  const head = await bucketOf(env).get(keyOf(hash), { range: { offset: 0, length: 8 } });
+  const head = local ? new Response(local.slice(0, 8)) : await bucketOf(env).get(keyOf(hash), { range: { offset: 0, length: 8 } });
   const bytes = head ? new Uint8Array(await head.arrayBuffer()) : new Uint8Array(0);
   const hostile = hostileMagic(bytes);
   if (hostile) return punish(hostile, `${kind}: the bytes start like ${hostile === "Executable" ? "a program" : "an archive"}`, 415, "bad_type");
   if (!magicOk(kind, bytes)) return punish("BadMagic", `${kind}: wrong start of file`, 415, "bad_type");
-  const c = await deps.index(env).commit(hash, size, nowS, keys);
+  const c = await deps.index(env).commit(hash, size, nowS, keys, local);
   if (!c.ok) {
     if (c.reason === "no_reservation") await deps.index(env).orphan(hash, nowS).then((r) => purge(env, deps, r.toDelete)).catch(() => {}); // the reservation was shot meanwhile: its object goes
     else await deps.index(env).abort(hash, nowS).then((r) => purge(env, deps, r.toDelete)).catch(() => {});
@@ -430,16 +445,19 @@ export async function skinJournal(request, env, url, deps = DEPS) {
 
 async function getBlob(request, env, ip, hash, nowMs, nowS, deps) {
   if (limited(`get:${ip}`, num(env.RATE_SKIN_BLOB_PER_MIN, 600), nowMs)) return err(429, "rate_limited", { "retry-after": "60" });
-  if (!(await readToken(env, request.headers.get("authorization"), nowS))) return err(401, "no_token");
+  const token = await readToken(env, request.headers.get("authorization"), nowS);
+  if (!token) return err(401, "no_token");
+  env = scoped(env, token.c);
   // a file of a hosted pack comes out of the pack archive (whole, as stored: the Range of the client does not apply)
-  const hosted = (await deps.hosted(env, [hash], nowMs)).get(hash);
+  const hosted = !isPublic(env) && (await deps.hosted(env, [hash], nowMs)).get(hash);
   if (hosted) return (await readHosted(env, hosted)) || err(404, "gone");
   let range;
   const rm = /^bytes=(\d+)-(\d*)$/.exec(request.headers.get("range") || "");
   if (rm) range = rm[2] === "" ? { offset: Number(rm[1]) } : { offset: Number(rm[1]), length: Number(rm[2]) - Number(rm[1]) + 1 };
-  const obj = await bucketOf(env).get(keyOf(hash), range ? { range } : undefined);
+  if (range && (!Number.isSafeInteger(range.offset) || (range.length !== undefined && (!Number.isSafeInteger(range.length) || range.length <= 0)))) return err(416, "bad_range");
+  const obj = isPublic(env) ? await deps.index(env).readFile(hash, range) : await bucketOf(env).get(keyOf(hash), range ? { range } : undefined);
   if (!obj) {
-    await deps.index(env).forget(hash).catch(() => {}); // the index must not keep promising it
+    if (!isPublic(env)) await deps.index(env).forget(hash).catch(() => {});
     return err(404, "gone");
   }
   const total = obj.size;

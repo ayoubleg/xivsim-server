@@ -1,6 +1,6 @@
 // Self-test of the appearance cache, WITHOUT wrangler, a port or a network: the index on node:sqlite (real SQL), a fake R2 that checks
 // SHA-256 like the real one, fake session objects. Run:  node cloudflare/src/skinshare_selftest.mjs   (Node 22.5+)
-// It is not part of `npm test` and starts nothing.
+// Also run by `npm test`.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -44,6 +44,24 @@ function newCore(over = {}) {
 
 const file = (n, size, kind = "tex") => ({ hash: sha(`file-${n}`), size, kind });
 const put = (core, files, player = "aaaaaaaaaaaaaaaa", now = 1000, extra = {}) => core.plan({ mode: "put", files, player, ip: "ip1", code: CODE, ...extra }, now);
+
+await test("demand is limited to a missing hash, another player, the same room and an unexpired request", () => {
+  const c = newCore({ ...skinLimits({ SKIN_REQUIRE_DEMAND: "1" }), pendingTtl: 10 });
+  const f = [file(1, 100), file(2, 200)];
+  const get = (player, now) => c.plan({ mode: "get", files: [f[0]], player, ip: "ip2", code: CODE }, now);
+  assert.deepEqual(put(c, f).upload, []);
+  get("aaaaaaaaaaaaaaaa", 1001);
+  assert.deepEqual(put(c, f, undefined, 1002).upload, []);
+  get("bbbbbbbbbbbbbbbb", 1003);
+  assert.deepEqual(put(c, f, undefined, 1004, { code: NOHOST }).upload, []);
+  assert.deepEqual(put(c, f, undefined, 1013).upload, []);
+  get("bbbbbbbbbbbbbbbb", 1014);
+  assert.deepEqual(put(c, f, undefined, 1015).upload, [f[0].hash]);
+  assert.equal(c.used(), 100);
+  assert.equal(c.commit(f[0].hash, 100, 1016).ok, true);
+  assert.deepEqual(get("bbbbbbbbbbbbbbbb", 1017).have, [f[0].hash]);
+  assert.equal(c.rows("SELECT * FROM demand").length, 0);
+});
 
 await test("index: reserve, commit, then the files are 'have'", () => {
   const c = newCore();

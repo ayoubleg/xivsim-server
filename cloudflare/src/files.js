@@ -10,6 +10,9 @@
 // The free Worker plan stops at 100 000 requests a day, so R2 sees at most 100 000 x 31 = 3.1 M class B a month
 // (free: 10 M) and 0 class A (free: 1 M). Details: docs/tech/cloudflare.md section 3.
 
+// A release can pin its manifest at bundle time (wrangler --define), so a rollout
+// switches glue, wasm and pack keys together. Local dev and older deploys use the root.
+const MANIFEST_KEY = typeof XIVSIM_RELEASE_TAG === "string" ? `releases/${XIVSIM_RELEASE_TAG}/manifest.json` : "manifest.json";
 const MANIFEST_TTL_MS = 600000;
 let cached = null; // { at, doc } (doc null = no manifest in the bucket)
 let inflight = null;
@@ -24,7 +27,7 @@ async function load(env, now) {
   let doc = cached ? cached.doc : null; // a failed refresh keeps the old copy
   if (env.PRIVATE) {
     try {
-      const obj = await env.PRIVATE.get("manifest.json"); // the one R2 operation of this request
+      const obj = await env.PRIVATE.get(MANIFEST_KEY); // the one R2 operation of this request
       doc = obj ? await obj.json() : null;
     } catch {
       /* keep doc */

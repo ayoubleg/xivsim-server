@@ -6,13 +6,17 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --config wrangler.toml",
+    "dev:public": "wrangler dev --config wrangler.public.toml",
+    "stage:public": "node scripts/stage-web.mjs --public --with-play",
+    "check:public": "wrangler deploy --dry-run --outdir .wrangler/dry-public --config wrangler.public.toml",
+    "deploy:public": "wrangler deploy --config wrangler.public.toml",
     "dev:https": "wrangler dev --config wrangler.toml --local-protocol https",
     "check": "wrangler deploy --dry-run --outdir .wrangler/dry --config wrangler.toml",
     "stage": "node scripts/stage-web.mjs",
     "stage:check": "node scripts/stage-web.mjs --check",
     "release:dry": "node scripts/upload-release.mjs",
     "deploy": "wrangler deploy --config wrangler.toml",
-    "test": "node test/placement.test.mjs && node test/release.test.mjs && node test/worker.test.mjs"
+    "test": "node test/placement.test.mjs && node test/release.test.mjs && node --test test/updates.test.mjs && node test/staging.test.mjs && node src/skinshare_selftest.mjs && node test/worker.test.mjs"
   },
   "devDependencies": {
     "wrangler": "^4"
