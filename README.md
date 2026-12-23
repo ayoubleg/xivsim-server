@@ -1,4 +1,10 @@
-# xivsim-server
+# XIVSim · Multiplayer and website hosting
+
+[Play](https://xivsim.raidslop.workers.dev/play/) · [Simulator](https://github.com/ayoubleg/xivsim) · [Contributing](AGENTS.md)
+
+The desktop release and the hosted web player use the public relay at `wss://xivsim.raidslop.workers.dev`.
+Create a session and share the invitation link or code. Hosting your own server is optional.
+The standalone Rust relay source lives in [xivsim/server](https://github.com/ayoubleg/xivsim/tree/main/server).
 
 Server side of [xivsim](https://github.com/ayoubleg/xivsim) for the web:
 
