@@ -1,5 +1,17 @@
 [
   {
+    "version": "0.1.30",
+    "changes": [
+      {
+        "id": "simulator",
+        "fr": "Les marques posées sur les joueurs sont partagées avec toute la session, et des icônes de remplacement s’affichent sans les fichiers du jeu. La caméra utilise par défaut la plage de zoom de FFXIV (1,5 à 20 yalms). La plage étendue reste disponible dans les réglages. La peau ne paraît plus mouillée quand les détails de matière sont désactivés. La timeline garde ses couleurs quand le thème change. La caméra du spectateur ne se retrouve plus dans les grands boss.",
+        "en": "Markers placed on players are shared with the whole session, and stand-in icons appear without the game files. The camera now uses the FFXIV zoom range by default (1.5 to 20 yalms). The extended range is still available in the settings. Skin no longer looks wet when material details are off. The timeline keeps its colours when the theme changes. The spectator camera no longer ends up inside large bosses.",
+        "de": "Markierungen auf Spielern werden mit der gesamten Sitzung geteilt. Ohne Spieldateien erscheinen Ersatzsymbole. Die Kamera nutzt standardmäßig den Zoombereich von FFXIV (1,5 bis 20 Yalm). Der erweiterte Bereich bleibt in den Einstellungen verfügbar. Haut wirkt bei ausgeschalteten Materialdetails nicht mehr nass. Die Zeitleiste behält beim Themenwechsel ihre Farben. Die Zuschauerkamera landet nicht mehr in großen Bossen.",
+        "ja": "プレイヤーに付けたマーカーがセッション全員に共有されます。ゲームファイルがない場合は代替アイコンを表示します。カメラのズーム範囲はFFXIVと同じ1.5～20ヤルムが初期設定になりました。拡張範囲は設定から選べます。質感の詳細をオフにしても肌が濡れたように見えなくなりました。テーマを変更してもタイムラインの色が保たれます。観戦カメラが大型ボスの内部に入らなくなりました。"
+      }
+    ]
+  },
+  {
     "version": "0.1.29",
     "changes": [
       {
